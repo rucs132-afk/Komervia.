@@ -1,0 +1,292 @@
+"use client";
+
+import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Check } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
+import {
+  ACCENT_COLORS,
+  BUSINESS_TYPES,
+  DEFAULT_ACCENT_COLOR,
+} from "@/lib/business";
+
+function formatSlug(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
+
+interface BarbershopOnboardingFormProps {
+  userId: string;
+}
+
+export function BarbershopOnboardingForm({
+  userId,
+}: BarbershopOnboardingFormProps) {
+  const router = useRouter();
+  const [name, setName] = useState("");
+  const [slug, setSlug] = useState("");
+  const [slugEdited, setSlugEdited] = useState(false);
+  const [businessType, setBusinessType] = useState<string>("barberia");
+  const [description, setDescription] = useState("");
+  const [accentColor, setAccentColor] = useState<string>(DEFAULT_ACCENT_COLOR);
+  const [whatsappPhone, setWhatsappPhone] = useState("");
+  const [openTime, setOpenTime] = useState("09:00");
+  const [closeTime, setCloseTime] = useState("20:00");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function handleNameChange(value: string) {
+    setName(value);
+    if (!slugEdited) {
+      setSlug(formatSlug(value));
+    }
+  }
+
+  function handleSlugChange(value: string) {
+    setSlugEdited(true);
+    setSlug(
+      value
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/\s+/g, "-")
+        .replace(/[^a-z0-9-]/g, "")
+    );
+  }
+
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+
+    const cleanSlug = formatSlug(slug);
+    if (!cleanSlug) {
+      setError(
+        "Ingresa un slug válido (solo letras minúsculas, números y guiones)."
+      );
+      setLoading(false);
+      return;
+    }
+
+    const supabase = createClient();
+    const { error: insertError } = await supabase.from("barbershops").insert({
+      id: userId,
+      name: name.trim(),
+      slug: cleanSlug,
+      business_type: businessType,
+      description: description.trim() || null,
+      accent_color: accentColor,
+      whatsapp_phone: whatsappPhone.trim(),
+      open_time: openTime,
+      close_time: closeTime,
+    });
+
+    if (insertError) {
+      if (insertError.code === "23505") {
+        setError("Ese slug ya está en uso. Prueba con otro.");
+      } else {
+        setError(insertError.message);
+      }
+      setLoading(false);
+      return;
+    }
+
+    router.refresh();
+  }
+
+  return (
+    <section className="rounded-2xl border border-[#E4E4E7] bg-white p-6 shadow-xs">
+      <h2 className="text-lg font-semibold text-[#09090B]">
+        Configura tu negocio
+      </h2>
+      <p className="mt-1 text-sm text-[#52525B]">
+        Completa estos datos iniciales para activar tu página pública de
+        reservas y administrar tus servicios.
+      </p>
+
+      <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+        <div>
+          <label
+            htmlFor="name"
+            className="block text-sm font-medium text-[#09090B]"
+          >
+            Nombre del negocio
+          </label>
+          <input
+            id="name"
+            type="text"
+            required
+            value={name}
+            onChange={(e) => handleNameChange(e.target.value)}
+            placeholder="Ej. Estudio Norte"
+            className="mt-1.5 block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="business_type"
+              className="block text-sm font-medium text-[#09090B]"
+            >
+              Tipo de negocio
+            </label>
+            <select
+              id="business_type"
+              value={businessType}
+              onChange={(e) => setBusinessType(e.target.value)}
+              className="mt-1.5 block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-sm text-[#09090B] focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+            >
+              {BUSINESS_TYPES.map((type) => (
+                <option key={type.value} value={type.value}>
+                  {type.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="slug"
+              className="block text-sm font-medium text-[#09090B]"
+            >
+              Slug (URL pública)
+            </label>
+            <input
+              id="slug"
+              type="text"
+              required
+              value={slug}
+              onChange={(e) => handleSlugChange(e.target.value)}
+              placeholder="estudio-norte"
+              className="mt-1.5 block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 font-mono text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="description"
+            className="block text-sm font-medium text-[#09090B]"
+          >
+            Descripción breve (opcional)
+          </label>
+          <textarea
+            id="description"
+            rows={2}
+            maxLength={180}
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Ej. Especialistas en cuidado personal, atención con cita previa."
+            className="mt-1.5 block w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 py-2.5 text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+          />
+        </div>
+
+        <div>
+          <span className="block text-sm font-medium text-[#09090B]">
+            Color de acento
+          </span>
+          <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-5">
+            {ACCENT_COLORS.map((color) => {
+              const isSelected = accentColor === color.value;
+              return (
+                <button
+                  key={color.value}
+                  type="button"
+                  onClick={() => setAccentColor(color.value)}
+                  className={`flex h-12 items-center justify-center gap-2 rounded-xl border px-2.5 text-xs font-medium transition-all ${
+                    isSelected
+                      ? "border-[#09090B] bg-zinc-50 text-[#09090B] ring-1 ring-[#09090B]"
+                      : "border-[#E4E4E7] bg-white text-[#52525B] hover:border-zinc-300"
+                  }`}
+                >
+                  <span
+                    style={{ backgroundColor: color.value }}
+                    className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-white"
+                  >
+                    {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                  </span>
+                  <span className="truncate">{color.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <label
+            htmlFor="whatsapp_phone"
+            className="block text-sm font-medium text-[#09090B]"
+          >
+            Teléfono WhatsApp
+          </label>
+          <input
+            id="whatsapp_phone"
+            type="tel"
+            required
+            value={whatsappPhone}
+            onChange={(e) => setWhatsappPhone(e.target.value)}
+            placeholder="18095550101"
+            className="mt-1.5 block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label
+              htmlFor="open_time"
+              className="block text-sm font-medium text-[#09090B]"
+            >
+              Hora de apertura
+            </label>
+            <input
+              id="open_time"
+              type="time"
+              required
+              value={openTime}
+              onChange={(e) => setOpenTime(e.target.value)}
+              className="mt-1.5 block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-sm text-[#09090B] focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="close_time"
+              className="block text-sm font-medium text-[#09090B]"
+            >
+              Hora de cierre
+            </label>
+            <input
+              id="close_time"
+              type="time"
+              required
+              value={closeTime}
+              onChange={(e) => setCloseTime(e.target.value)}
+              className="mt-1.5 block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-sm text-[#09090B] focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+            />
+          </div>
+        </div>
+
+        {error && (
+          <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          style={{ backgroundColor: accentColor }}
+          className="h-12 w-full rounded-xl px-4 text-sm font-medium text-white transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {loading ? "Guardando..." : "Crear mi negocio"}
+        </button>
+      </form>
+    </section>
+  );
+}
