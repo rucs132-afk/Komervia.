@@ -113,10 +113,10 @@ export default function PrivacidadPage() {
                 actualización o eliminación de sus datos personales en cualquier
                 momento escribiendo a{" "}
                 <a
-                  href="mailto:soporte@comervia.lat"
+                  href="mailto:soporte@komervia.lat"
                   className="font-medium text-zinc-950 underline underline-offset-2"
                 >
-                  soporte@comervia.lat
+                  soporte@komervia.lat
                 </a>
                 .
               </p>
@@ -133,8 +133,8 @@ export default function PrivacidadPage() {
             <Link href="/reembolsos" className="hover:text-zinc-950">
               Cancelación y Reembolsos
             </Link>
-            <a href="mailto:soporte@comervia.lat" className="hover:text-zinc-950">
-              soporte@comervia.lat
+            <a href="mailto:soporte@komervia.lat" className="hover:text-zinc-950">
+              soporte@komervia.lat
             </a>
           </div>
         </footer>

@@ -100,10 +100,10 @@ export default function ReembolsosPage() {
                 Toda solicitud de cancelación, aclaración de cobro o reembolso
                 se atiende directamente en{" "}
                 <a
-                  href="mailto:soporte@comervia.lat"
+                  href="mailto:soporte@komervia.lat"
                   className="font-medium text-zinc-950 underline underline-offset-2"
                 >
-                  soporte@comervia.lat
+                  soporte@komervia.lat
                 </a>
                 . Incluye el correo electrónico de tu cuenta y el detalle de tu
                 solicitud; responderemos en un plazo máximo de 2 días hábiles y
@@ -123,8 +123,8 @@ export default function ReembolsosPage() {
             <Link href="/privacidad" className="hover:text-zinc-950">
               Privacidad
             </Link>
-            <a href="mailto:soporte@comervia.lat" className="hover:text-zinc-950">
-              soporte@comervia.lat
+            <a href="mailto:soporte@komervia.lat" className="hover:text-zinc-950">
+              soporte@komervia.lat
             </a>
           </div>
         </footer>

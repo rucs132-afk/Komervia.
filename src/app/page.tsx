@@ -21,7 +21,7 @@ const STEPS = [
     number: "02",
     title: "Compartes tu enlace único",
     description:
-      "Publica www.comervia.lat/tu-negocio en tu biografía de Instagram, perfil de WhatsApp o tarjetas de presentación.",
+      "Publica www.komervia.lat/tu-negocio en tu biografía de Instagram, perfil de WhatsApp o tarjetas de presentación.",
   },
   {
     number: "03",
@@ -37,7 +37,7 @@ const PLAN_FEATURES = [
   "Confirmación automática por WhatsApp",
   "Bloqueo de horarios (almuerzo, cierres y descansos)",
   "Personalización de marca y color de acento",
-  "Soporte prioritario vía soporte@comervia.lat",
+  "Soporte prioritario vía soporte@komervia.lat",
 ];
 
 const FAQS = [
@@ -288,11 +288,11 @@ export default function HomePage() {
                 Komervia
               </p>
               <a
-                href="mailto:soporte@comervia.lat"
+                href="mailto:soporte@komervia.lat"
                 className="mt-1 inline-flex items-center gap-1.5 text-sm text-zinc-600 hover:text-zinc-950"
               >
                 <Mail className="h-3.5 w-3.5" />
-                soporte@comervia.lat
+                soporte@komervia.lat
               </a>
             </div>
 

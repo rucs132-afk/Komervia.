@@ -10,10 +10,10 @@ interface PublicLinkBarProps {
 
 export function PublicLinkBar({ slug, accentColor }: PublicLinkBarProps) {
   const [copied, setCopied] = useState(false);
-  const displayUrl = `www.comervia.lat/${slug}`;
+  const displayUrl = `www.komervia.lat/${slug}`;
 
   async function handleCopy() {
-    const shareUrl = `https://www.comervia.lat/${slug}`;
+    const shareUrl = `https://www.komervia.lat/${slug}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopied(true);
