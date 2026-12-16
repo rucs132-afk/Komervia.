@@ -5,6 +5,8 @@ export default defineConfig({
     name: "komervia",
     entrypoint: "vinext/server/fetch-handler",
     compatibilityDate: "2026-12-16",
+    workersDev: true,
+    domains: ["komervia.lat", "www.komervia.lat"],
     observability: {
       enabled: true,
       traces: {
