@@ -9,12 +9,14 @@ import {
   Clock,
   MessageCircle,
   User,
+  Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  findFirstAvailableDateForStaff,
   formatTime12h,
-  getAvailableSlots,
-  type TimeRange,
+  getAvailableSlotsForStaff,
+  type StaffTimeRange,
 } from "@/lib/slots";
 import {
   createAppointmentAction,
@@ -40,10 +42,20 @@ export interface PublicService {
   price_dop: number;
 }
 
+export interface PublicStaffMember {
+  id: string;
+  name: string;
+  role: string | null;
+}
+
 interface BookingFlowProps {
   business: PublicBusiness;
   services: PublicService[];
+  staffMembers: PublicStaffMember[];
   upcomingDates: string[];
+  initialDate: string;
+  initialAppointmentsByDate: Record<string, StaffTimeRange[]>;
+  initialBlockedByDate: Record<string, StaffTimeRange[]>;
 }
 
 function formatDateCarouselChip(dateStr: string, index: number): {
@@ -82,30 +94,45 @@ function formatFullDateEs(dateStr: string): string {
 export function BookingFlow({
   business,
   services,
+  staffMembers,
   upcomingDates,
+  initialDate,
+  initialAppointmentsByDate,
+  initialBlockedByDate,
 }: BookingFlowProps) {
   const accentColor = business.accent_color;
+  const showStaffSelector = staffMembers.length >= 2;
+  const activeStaffIds = useMemo(
+    () => staffMembers.map((s) => s.id),
+    [staffMembers]
+  );
+
   const [selectedServiceId, setSelectedServiceId] = useState<string>(
     services[0]?.id ?? ""
   );
+  const [selectedStaffId, setSelectedStaffId] = useState<string>(
+    showStaffSelector ? "any" : (staffMembers[0]?.id ?? "any")
+  );
   const [selectedDate, setSelectedDate] = useState<string>(
-    upcomingDates[0] ?? ""
+    initialDate || upcomingDates[0] || ""
   );
   const [selectedStartTime, setSelectedStartTime] = useState<string>("");
   const [clientName, setClientName] = useState("");
   const [clientPhone, setClientPhone] = useState("");
 
-  const [availability, setAvailability] = useState<{
+  const [appointmentsByDate, setAppointmentsByDate] = useState<
+    Record<string, StaffTimeRange[]>
+  >(initialAppointmentsByDate);
+  const [blockedByDate, setBlockedByDate] = useState<
+    Record<string, StaffTimeRange[]>
+  >(initialBlockedByDate);
+  const [syncState, setSyncState] = useState<{
     date: string;
     refreshKey: number;
-    appointments: TimeRange[];
-    blocked: TimeRange[];
     error: string | null;
   }>({
-    date: "",
-    refreshKey: -1,
-    appointments: [],
-    blocked: [],
+    date: initialDate || upcomingDates[0] || "",
+    refreshKey: 0,
     error: null,
   });
   const [refreshKey, setRefreshKey] = useState(0);
@@ -124,37 +151,44 @@ export function BookingFlow({
 
   useEffect(() => {
     if (!selectedDate) return;
-    let cancelled = false;
+    if (syncState.date === selectedDate && syncState.refreshKey === refreshKey) {
+      return;
+    }
 
+    let cancelled = false;
     const supabase = createClient();
     Promise.all([
       supabase
         .from("appointments")
-        .select("start_time, end_time")
+        .select("start_time, end_time, staff_id")
         .eq("barbershop_id", business.id)
         .eq("appointment_date", selectedDate)
         .eq("status", "confirmed"),
       supabase
         .from("blocked_slots")
-        .select("start_time, end_time")
+        .select("start_time, end_time, staff_id")
         .eq("barbershop_id", business.id)
         .eq("block_date", selectedDate),
     ]).then(([appointmentsRes, blockedRes]) => {
       if (cancelled) return;
       if (appointmentsRes.error || blockedRes.error) {
-        setAvailability({
+        setSyncState({
           date: selectedDate,
           refreshKey,
-          appointments: [],
-          blocked: [],
           error: "No se pudieron cargar los horarios disponibles.",
         });
       } else {
-        setAvailability({
+        setAppointmentsByDate((prev) => ({
+          ...prev,
+          [selectedDate]: (appointmentsRes.data ?? []) as StaffTimeRange[],
+        }));
+        setBlockedByDate((prev) => ({
+          ...prev,
+          [selectedDate]: (blockedRes.data ?? []) as StaffTimeRange[],
+        }));
+        setSyncState({
           date: selectedDate,
           refreshKey,
-          appointments: (appointmentsRes.data ?? []) as TimeRange[],
-          blocked: (blockedRes.data ?? []) as TimeRange[],
           error: null,
         });
       }
@@ -163,23 +197,24 @@ export function BookingFlow({
     return () => {
       cancelled = true;
     };
-  }, [business.id, selectedDate, refreshKey]);
+  }, [business.id, selectedDate, refreshKey, syncState.date, syncState.refreshKey]);
 
   const loadingSlots =
     Boolean(selectedDate) &&
-    (availability.date !== selectedDate ||
-      availability.refreshKey !== refreshKey);
-  const slotsError = loadingSlots ? null : availability.error;
+    (syncState.date !== selectedDate || syncState.refreshKey !== refreshKey);
+  const slotsError = loadingSlots ? null : syncState.error;
 
   const availableSlots = useMemo(() => {
     if (!selectedService || !selectedDate || loadingSlots) return [];
-    return getAvailableSlots({
+    return getAvailableSlotsForStaff({
       open_time: business.open_time,
       close_time: business.close_time,
       duration_minutes: selectedService.duration_minutes,
       selected_date: selectedDate,
-      confirmed_appointments: availability.appointments,
-      blocked_slots: availability.blocked,
+      appointments: appointmentsByDate[selectedDate] ?? [],
+      blocked_slots: blockedByDate[selectedDate] ?? [],
+      active_staff_ids: activeStaffIds,
+      selected_staff_id: selectedStaffId,
     });
   }, [
     business.open_time,
@@ -187,9 +222,54 @@ export function BookingFlow({
     selectedService,
     selectedDate,
     loadingSlots,
-    availability.appointments,
-    availability.blocked,
+    appointmentsByDate,
+    blockedByDate,
+    activeStaffIds,
+    selectedStaffId,
   ]);
+
+  function handleSelectService(service: PublicService) {
+    setSelectedServiceId(service.id);
+    setSelectedStartTime("");
+    setSubmitError(null);
+
+    const firstAvailable = findFirstAvailableDateForStaff({
+      dates: upcomingDates,
+      open_time: business.open_time,
+      close_time: business.close_time,
+      duration_minutes: service.duration_minutes,
+      appointments_by_date: appointmentsByDate,
+      blocked_by_date: blockedByDate,
+      active_staff_ids: activeStaffIds,
+      selected_staff_id: selectedStaffId,
+    });
+
+    if (firstAvailable && firstAvailable !== selectedDate) {
+      setSelectedDate(firstAvailable);
+    }
+  }
+
+  function handleSelectStaff(nextStaffId: string) {
+    setSelectedStaffId(nextStaffId);
+    setSelectedStartTime("");
+    setSubmitError(null);
+
+    if (!selectedService) return;
+    const firstAvailable = findFirstAvailableDateForStaff({
+      dates: upcomingDates,
+      open_time: business.open_time,
+      close_time: business.close_time,
+      duration_minutes: selectedService.duration_minutes,
+      appointments_by_date: appointmentsByDate,
+      blocked_by_date: blockedByDate,
+      active_staff_ids: activeStaffIds,
+      selected_staff_id: nextStaffId,
+    });
+
+    if (firstAvailable && firstAvailable !== selectedDate) {
+      setSelectedDate(firstAvailable);
+    }
+  }
 
   const effectiveSelectedStartTime = useMemo(() => {
     if (!selectedStartTime) return "";
@@ -210,6 +290,9 @@ export function BookingFlow({
     const result = await createAppointmentAction({
       barbershopId: business.id,
       serviceId: selectedService.id,
+      staffId: showStaffSelector
+        ? selectedStaffId
+        : (staffMembers[0]?.id ?? null),
       appointmentDate: selectedDate,
       startTime: effectiveSelectedStartTime,
       clientName,
@@ -242,6 +325,9 @@ export function BookingFlow({
     const whatsappMessage = [
       `Hola ${business.name}, acabo de agendar una cita:`,
       `- Servicio: ${service.name} (${service.duration_minutes} min)`,
+      ...(appointment.staff_name
+        ? [`- Profesional: ${appointment.staff_name}`]
+        : []),
       `- Fecha: ${readableDate}`,
       `- Hora: ${readableTime}`,
       `- Nombre: ${appointment.client_name}`,
@@ -295,6 +381,14 @@ export function BookingFlow({
                 {service.name} ({service.duration_minutes} min)
               </dd>
             </div>
+            {appointment.staff_name && (
+              <div className="flex items-baseline justify-between gap-4">
+                <dt className="text-zinc-500">Profesional</dt>
+                <dd className="text-right font-medium text-zinc-950">
+                  {appointment.staff_name}
+                </dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-4">
               <dt className="text-zinc-500">Fecha</dt>
               <dd className="text-right font-medium capitalize text-zinc-950">
@@ -390,11 +484,7 @@ export function BookingFlow({
               <button
                 key={service.id}
                 type="button"
-                onClick={() => {
-                  setSelectedServiceId(service.id);
-                  setSelectedStartTime("");
-                  setSubmitError(null);
-                }}
+                onClick={() => handleSelectService(service)}
                 style={
                   isSelected ? { borderColor: accentColor } : undefined
                 }
@@ -438,13 +528,118 @@ export function BookingFlow({
         </div>
       </section>
 
-      {/* Paso 2: Fecha (Carrusel horizontal táctil) */}
+      {/* Paso opcional: Elegir profesional (solo si hay 2+ activos) */}
+      {showStaffSelector && (
+        <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5">
+              <Users className="h-4 w-4 text-zinc-500" />
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                2. Elige profesional
+              </h2>
+            </div>
+            <span className="text-xs text-zinc-400">Opcional</span>
+          </div>
+
+          <div className="mt-3 space-y-2">
+            <button
+              type="button"
+              onClick={() => handleSelectStaff("any")}
+              style={
+                selectedStaffId === "any"
+                  ? { borderColor: accentColor }
+                  : undefined
+              }
+              className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-all active:scale-[0.99] ${
+                selectedStaffId === "any"
+                  ? "bg-zinc-50/90 shadow-xs"
+                  : "border-zinc-200 bg-white hover:border-zinc-300"
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <span
+                  style={
+                    selectedStaffId === "any"
+                      ? {
+                          backgroundColor: accentColor,
+                          borderColor: accentColor,
+                        }
+                      : undefined
+                  }
+                  className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                    selectedStaffId === "any"
+                      ? "text-white"
+                      : "border-zinc-300 bg-white"
+                  }`}
+                >
+                  {selectedStaffId === "any" && (
+                    <Check className="h-3 w-3 stroke-[3]" />
+                  )}
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-zinc-950">
+                    Cualquiera disponible
+                  </p>
+                  <p className="text-xs text-zinc-500">
+                    Más horarios libres
+                  </p>
+                </div>
+              </div>
+            </button>
+
+            {staffMembers.map((member) => {
+              const isSelected = selectedStaffId === member.id;
+              return (
+                <button
+                  key={member.id}
+                  type="button"
+                  onClick={() => handleSelectStaff(member.id)}
+                  style={isSelected ? { borderColor: accentColor } : undefined}
+                  className={`flex min-h-12 w-full items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left transition-all active:scale-[0.99] ${
+                    isSelected
+                      ? "bg-zinc-50/90 shadow-xs"
+                      : "border-zinc-200 bg-white hover:border-zinc-300"
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      style={
+                        isSelected
+                          ? {
+                              backgroundColor: accentColor,
+                              borderColor: accentColor,
+                            }
+                          : undefined
+                      }
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                        isSelected ? "text-white" : "border-zinc-300 bg-white"
+                      }`}
+                    >
+                      {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                    </span>
+                    <div>
+                      <p className="text-sm font-semibold text-zinc-950">
+                        {member.name}
+                      </p>
+                      {member.role && (
+                        <p className="text-xs text-zinc-500">{member.role}</p>
+                      )}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {/* Paso Fecha (Carrusel horizontal táctil) */}
       <section className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-1.5">
             <Calendar className="h-4 w-4 text-zinc-500" />
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              2. Fecha
+              {showStaffSelector ? "3. Fecha" : "2. Fecha"}
             </h2>
           </div>
           <span className="text-xs text-zinc-400">Desliza</span>
@@ -499,7 +694,7 @@ export function BookingFlow({
           <div className="flex items-center gap-1.5">
             <Clock className="h-4 w-4 text-zinc-500" />
             <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-              3. Horario
+              {showStaffSelector ? "4. Horario" : "3. Horario"}
             </h2>
           </div>
           {!loadingSlots && availableSlots.length > 0 && (
@@ -571,7 +766,7 @@ export function BookingFlow({
         <div className="flex items-center gap-1.5">
           <User className="h-4 w-4 text-zinc-500" />
           <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            4. Confirmación
+            {showStaffSelector ? "5. Confirmación" : "4. Confirmación"}
           </h2>
         </div>
 

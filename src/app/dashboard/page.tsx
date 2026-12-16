@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { CalendarCheck2, Clock, Phone } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { formatTime12h, getSantoDomingoNow } from "@/lib/slots";
+import { formatTime12h, getNextWorkingDate } from "@/lib/slots";
 import { getBusinessTypeLabel, resolveAccentColor } from "@/lib/business";
 import { BusinessSettings } from "./business-settings";
 import {
@@ -15,6 +15,7 @@ import { BarbershopOnboardingForm } from "./onboarding-form";
 import { PublicLinkBar } from "./public-link-bar";
 import { ServicesManager, type ServiceItem } from "./services-manager";
 import { SignOutButton } from "./sign-out-button";
+import { StaffManager, type StaffMemberItem } from "./staff-manager";
 
 async function DashboardContent() {
   const supabase = await createClient();
@@ -30,7 +31,7 @@ async function DashboardContent() {
   const { data: business } = await supabase
     .from("barbershops")
     .select(
-      "id, name, slug, whatsapp_phone, business_type, description, accent_color, open_time, close_time"
+      "id, name, slug, whatsapp_phone, business_type, description, accent_color, logo_url, open_time, close_time"
     )
     .eq("id", user.id)
     .maybeSingle();
@@ -57,31 +58,46 @@ async function DashboardContent() {
     );
   }
 
-  const todayDate = getSantoDomingoNow().date;
+  const openTime = business.open_time ?? "09:00";
+  const closeTime = business.close_time ?? "20:00";
+  const {
+    date: defaultAgendaDate,
+    todayDate,
+    isNextWorkday,
+  } = getNextWorkingDate({
+    open_time: openTime,
+    close_time: closeTime,
+  });
 
-  const [servicesRes, appointmentsRes, blockedRes] = await Promise.all([
+  const [servicesRes, staffRes, appointmentsRes, blockedRes] = await Promise.all([
     supabase
       .from("services")
       .select("id, barbershop_id, name, duration_minutes, price_dop, active")
       .eq("barbershop_id", business.id)
       .order("name", { ascending: true }),
     supabase
+      .from("staff_members")
+      .select("id, business_id, name, role, active")
+      .eq("business_id", business.id)
+      .order("created_at", { ascending: true }),
+    supabase
       .from("appointments")
       .select(
-        "id, service_id, client_name, client_phone, appointment_date, start_time, end_time, status"
+        "id, service_id, staff_id, client_name, client_phone, appointment_date, start_time, end_time, status"
       )
       .eq("barbershop_id", business.id)
-      .eq("appointment_date", todayDate)
+      .eq("appointment_date", defaultAgendaDate)
       .order("start_time", { ascending: true }),
     supabase
       .from("blocked_slots")
-      .select("id, block_date, start_time, end_time, reason")
+      .select("id, staff_id, block_date, start_time, end_time, reason")
       .eq("barbershop_id", business.id)
-      .eq("block_date", todayDate)
+      .eq("block_date", defaultAgendaDate)
       .order("start_time", { ascending: true }),
   ]);
 
   const services = (servicesRes.data ?? []) as ServiceItem[];
+  const staffMembers = (staffRes.data ?? []) as StaffMemberItem[];
   const appointments = (appointmentsRes.data ?? []) as DashboardAppointment[];
   const blockedSlots = (blockedRes.data ?? []) as DashboardBlockedSlot[];
 
@@ -90,8 +106,6 @@ async function DashboardContent() {
     serviceNamesById[s.id] = s.name;
   }
 
-  const openTime = business.open_time ?? "09:00";
-  const closeTime = business.close_time ?? "20:00";
   const accentColor = resolveAccentColor(business.accent_color);
   const businessType = business.business_type ?? "barberia";
 
@@ -141,13 +155,24 @@ async function DashboardContent() {
           <DailyOperations
             barbershopId={business.id}
             barbershopName={business.name}
+            barbershopSlug={business.slug}
             accentColor={accentColor}
             openTime={openTime}
             closeTime={closeTime}
             todayDate={todayDate}
+            initialDate={defaultAgendaDate}
+            defaultIsNextWorkday={isNextWorkday}
             initialAppointments={appointments}
             initialBlockedSlots={blockedSlots}
             serviceNamesById={serviceNamesById}
+            staffMembers={staffMembers}
+          />
+        }
+        teamPanel={
+          <StaffManager
+            businessId={business.id}
+            accentColor={accentColor}
+            initialStaff={staffMembers}
           />
         }
         servicesPanel={
@@ -165,6 +190,7 @@ async function DashboardContent() {
               business_type: businessType,
               description: business.description,
               accent_color: accentColor,
+              logo_url: business.logo_url ?? null,
               whatsapp_phone: business.whatsapp_phone,
               open_time: openTime,
               close_time: closeTime,

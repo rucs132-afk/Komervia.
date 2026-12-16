@@ -1,14 +1,18 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { ChangeEvent, FormEvent, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, SlidersHorizontal } from "lucide-react";
+import { Check, SlidersHorizontal, Trash2, Upload } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
   ACCENT_COLORS,
   BUSINESS_TYPES,
+  getBusinessInitials,
   resolveAccentColor,
 } from "@/lib/business";
+
+const ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
 
 interface BusinessSettingsProps {
   business: {
@@ -17,6 +21,7 @@ interface BusinessSettingsProps {
     business_type: string;
     description: string | null;
     accent_color: string;
+    logo_url: string | null;
     whatsapp_phone: string;
     open_time: string;
     close_time: string;
@@ -25,18 +30,111 @@ interface BusinessSettingsProps {
 
 export function BusinessSettings({ business }: BusinessSettingsProps) {
   const router = useRouter();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [name, setName] = useState(business.name);
   const [businessType, setBusinessType] = useState(business.business_type);
   const [description, setDescription] = useState(business.description ?? "");
   const [accentColor, setAccentColor] = useState(
     resolveAccentColor(business.accent_color)
   );
+  const [logoUrl, setLogoUrl] = useState<string | null>(business.logo_url);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
+  const [removingLogo, setRemovingLogo] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+
   const [whatsappPhone, setWhatsappPhone] = useState(business.whatsapp_phone);
   const [openTime, setOpenTime] = useState(business.open_time.slice(0, 5));
   const [closeTime, setCloseTime] = useState(business.close_time.slice(0, 5));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  async function handleLogoChange(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // Reset input value so re-selecting the same file triggers onChange again
+    e.target.value = "";
+    if (!file) return;
+
+    setLogoError(null);
+
+    if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+      setLogoError("Formato no válido. Usa PNG, JPG o WEBP.");
+      return;
+    }
+
+    if (file.size > MAX_LOGO_SIZE_BYTES) {
+      setLogoError("La imagen supera el límite de 2 MB.");
+      return;
+    }
+
+    setUploadingLogo(true);
+    const supabase = createClient();
+
+    const ext =
+      file.type === "image/png"
+        ? "png"
+        : file.type === "image/webp"
+          ? "webp"
+          : "jpg";
+    const filePath = `${business.id}/logo-${Date.now()}.${ext}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("business-logos")
+      .upload(filePath, file, {
+        cacheControl: "3600",
+        upsert: true,
+        contentType: file.type,
+      });
+
+    if (uploadError) {
+      setLogoError(uploadError.message);
+      setUploadingLogo(false);
+      return;
+    }
+
+    const { data: publicUrlData } = supabase.storage
+      .from("business-logos")
+      .getPublicUrl(filePath);
+
+    const nextLogoUrl = publicUrlData.publicUrl;
+
+    const { error: updateError } = await supabase
+      .from("barbershops")
+      .update({ logo_url: nextLogoUrl })
+      .eq("id", business.id);
+
+    if (updateError) {
+      setLogoError(updateError.message);
+      setUploadingLogo(false);
+      return;
+    }
+
+    setLogoUrl(nextLogoUrl);
+    setUploadingLogo(false);
+    router.refresh();
+  }
+
+  async function handleRemoveLogo() {
+    setRemovingLogo(true);
+    setLogoError(null);
+
+    const supabase = createClient();
+    const { error: updateError } = await supabase
+      .from("barbershops")
+      .update({ logo_url: null })
+      .eq("id", business.id);
+
+    if (updateError) {
+      setLogoError(updateError.message);
+      setRemovingLogo(false);
+      return;
+    }
+
+    setLogoUrl(null);
+    setRemovingLogo(false);
+    router.refresh();
+  }
 
   async function handleSave(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -77,9 +175,81 @@ export function BusinessSettings({ business }: BusinessSettingsProps) {
         <h2 className="text-lg font-semibold text-zinc-950">Mi negocio</h2>
       </div>
       <p className="mt-1 text-sm text-zinc-600">
-        Personaliza la identidad, el color de acento y el horario de tu página
-        de reservas.
+        Personaliza el logo, la identidad, el color de acento y el horario de tu
+        página de reservas.
       </p>
+
+      {/* Logo del negocio */}
+      <div className="mt-5 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4">
+        <span className="block text-xs font-medium text-zinc-600">
+          Logo del negocio
+        </span>
+
+        <div className="mt-3 flex flex-wrap items-center gap-4">
+          {logoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={logoUrl}
+              alt={name || "Logo del negocio"}
+              className="h-16 w-16 shrink-0 rounded-2xl border border-zinc-200 bg-white object-cover shadow-xs"
+            />
+          ) : (
+            <div
+              style={{ backgroundColor: accentColor }}
+              className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-lg font-semibold tracking-tight text-white shadow-xs"
+            >
+              {getBusinessInitials(name || business.name)}
+            </div>
+          )}
+
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleLogoChange}
+              className="hidden"
+            />
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingLogo || removingLogo}
+              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-950 shadow-xs transition-colors hover:bg-zinc-50 active:scale-[0.99] disabled:opacity-50"
+            >
+              <Upload className="h-4 w-4 text-zinc-600" />
+              {uploadingLogo
+                ? "Subiendo..."
+                : logoUrl
+                  ? "Cambiar logo"
+                  : "Subir logo"}
+            </button>
+
+            {logoUrl && (
+              <button
+                type="button"
+                onClick={handleRemoveLogo}
+                disabled={uploadingLogo || removingLogo}
+                className="inline-flex h-12 items-center justify-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-4 text-sm font-medium text-zinc-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-700 active:scale-[0.99] disabled:opacity-50"
+              >
+                <Trash2 className="h-4 w-4" />
+                {removingLogo ? "Quitando..." : "Quitar"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        <p className="mt-2.5 text-xs text-zinc-500">
+          PNG, JPG o WEBP. Tamaño máximo 2 MB. Si no subes uno, mostraremos tus
+          iniciales automáticamente.
+        </p>
+
+        {logoError && (
+          <p className="mt-2.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+            {logoError}
+          </p>
+        )}
+      </div>
 
       <form onSubmit={handleSave} className="mt-5 space-y-4">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

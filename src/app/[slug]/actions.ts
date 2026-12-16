@@ -1,11 +1,16 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getAvailableSlots, getUpcomingDates } from "@/lib/slots";
+import {
+  getAvailableSlotsForStaff,
+  getUpcomingDates,
+  type StaffTimeRange,
+} from "@/lib/slots";
 
 export interface CreateAppointmentInput {
   barbershopId: string;
   serviceId: string;
+  staffId?: string | "any" | null;
   appointmentDate: string; // YYYY-MM-DD
   startTime: string; // HH:MM
   clientName: string;
@@ -20,6 +25,8 @@ export interface CreatedAppointmentSummary {
   client_name: string;
   client_phone: string;
   status: string;
+  staff_id: string | null;
+  staff_name: string | null;
 }
 
 export type CreateAppointmentResult =
@@ -49,8 +56,7 @@ export async function createAppointmentAction(
 
   const supabase = await createClient();
 
-  // Fetch barbershop, active service, and that day's busy blocks in parallel.
-  const [barbershopRes, serviceRes, appointmentsRes, blockedRes] =
+  const [barbershopRes, serviceRes, staffRes, appointmentsRes, blockedRes] =
     await Promise.all([
       supabase
         .from("barbershops")
@@ -65,40 +71,54 @@ export async function createAppointmentAction(
         .eq("active", true)
         .maybeSingle(),
       supabase
+        .from("staff_members")
+        .select("id, name")
+        .eq("business_id", input.barbershopId)
+        .eq("active", true)
+        .order("created_at", { ascending: true }),
+      supabase
         .from("appointments")
-        .select("start_time, end_time")
+        .select("start_time, end_time, staff_id")
         .eq("barbershop_id", input.barbershopId)
         .eq("appointment_date", input.appointmentDate)
         .eq("status", "confirmed"),
       supabase
         .from("blocked_slots")
-        .select("start_time, end_time")
+        .select("start_time, end_time, staff_id")
         .eq("barbershop_id", input.barbershopId)
         .eq("block_date", input.appointmentDate),
     ]);
 
   if (barbershopRes.error || !barbershopRes.data) {
-    return { ok: false, error: "No se encontró la barbería." };
+    return { ok: false, error: "No se encontró el negocio." };
   }
 
   if (serviceRes.error || !serviceRes.data) {
-    return { ok: false, error: "El servicio seleccionado ya no está disponible." };
+    return {
+      ok: false,
+      error: "El servicio seleccionado ya no está disponible.",
+    };
   }
 
-  if (appointmentsRes.error || blockedRes.error) {
+  if (staffRes.error || appointmentsRes.error || blockedRes.error) {
     return {
       ok: false,
       error: "No se pudo verificar la disponibilidad. Intenta de nuevo.",
     };
   }
 
-  const availableSlots = getAvailableSlots({
+  const activeStaff = (staffRes.data ?? []) as { id: string; name: string }[];
+  const activeStaffIds = activeStaff.map((s) => s.id);
+
+  const availableSlots = getAvailableSlotsForStaff({
     open_time: barbershopRes.data.open_time ?? "09:00",
     close_time: barbershopRes.data.close_time ?? "20:00",
     duration_minutes: serviceRes.data.duration_minutes,
     selected_date: input.appointmentDate,
-    confirmed_appointments: appointmentsRes.data ?? [],
-    blocked_slots: blockedRes.data ?? [],
+    appointments: (appointmentsRes.data ?? []) as StaffTimeRange[],
+    blocked_slots: (blockedRes.data ?? []) as StaffTimeRange[],
+    active_staff_ids: activeStaffIds,
+    selected_staff_id: input.staffId ?? "any",
   });
 
   const matchedSlot = availableSlots.find(
@@ -114,11 +134,18 @@ export async function createAppointmentAction(
     };
   }
 
+  // Assign the first free active staff member (or null if 0 active staff).
+  const assignedStaffId = matchedSlot.available_staff_ids[0] ?? null;
+  const assignedStaffName = assignedStaffId
+    ? (activeStaff.find((s) => s.id === assignedStaffId)?.name ?? null)
+    : null;
+
   const { data: inserted, error: insertError } = await supabase
     .from("appointments")
     .insert({
       barbershop_id: input.barbershopId,
       service_id: input.serviceId,
+      staff_id: assignedStaffId,
       client_name: clientName,
       client_phone: clientPhone,
       appointment_date: input.appointmentDate,
@@ -127,7 +154,7 @@ export async function createAppointmentAction(
       status: "confirmed",
     })
     .select(
-      "id, appointment_date, start_time, end_time, client_name, client_phone, status"
+      "id, appointment_date, start_time, end_time, client_name, client_phone, status, staff_id"
     )
     .single();
 
@@ -140,6 +167,9 @@ export async function createAppointmentAction(
 
   return {
     ok: true,
-    appointment: inserted as CreatedAppointmentSummary,
+    appointment: {
+      ...(inserted as Omit<CreatedAppointmentSummary, "staff_name">),
+      staff_name: assignedStaffName,
+    },
   };
 }

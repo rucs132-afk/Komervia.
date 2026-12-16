@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CalendarCheck2 } from "lucide-react";
+import { KomerviaLogo } from "@/components/KomerviaLogo";
 import { createClient } from "@/lib/supabase/client";
 
 type AuthMode = "login" | "signup";
@@ -72,12 +72,11 @@ export default function LoginPage() {
         <div className="text-center">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-[#09090B] transition-opacity hover:opacity-80"
+            className="inline-flex items-center justify-center transition-opacity hover:opacity-85"
           >
-            <CalendarCheck2 className="h-5 w-5 text-[#18181B]" />
-            Komervia
+            <KomerviaLogo />
           </Link>
-          <p className="mt-1 text-sm text-[#52525B]">
+          <p className="mt-2 text-sm text-[#52525B]">
             Panel de reservas para negocios de servicios
           </p>
         </div>

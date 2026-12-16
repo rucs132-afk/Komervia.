@@ -1,19 +1,21 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Briefcase, Calendar, SlidersHorizontal } from "lucide-react";
+import { Briefcase, Calendar, SlidersHorizontal, Users } from "lucide-react";
 
-type DashboardTab = "agenda" | "services" | "business";
+type DashboardTab = "agenda" | "team" | "services" | "business";
 
 interface DashboardTabsProps {
   accentColor: string;
   agendaPanel: ReactNode;
+  teamPanel: ReactNode;
   servicesPanel: ReactNode;
   businessPanel: ReactNode;
 }
 
 const TABS: { id: DashboardTab; label: string; icon: typeof Calendar }[] = [
-  { id: "agenda", label: "Agenda de hoy", icon: Calendar },
+  { id: "agenda", label: "Agenda", icon: Calendar },
+  { id: "team", label: "Equipo", icon: Users },
   { id: "services", label: "Servicios", icon: Briefcase },
   { id: "business", label: "Mi negocio", icon: SlidersHorizontal },
 ];
@@ -21,6 +23,7 @@ const TABS: { id: DashboardTab; label: string; icon: typeof Calendar }[] = [
 export function DashboardTabs({
   accentColor,
   agendaPanel,
+  teamPanel,
   servicesPanel,
   businessPanel,
 }: DashboardTabsProps) {
@@ -30,7 +33,7 @@ export function DashboardTabs({
     <div className="space-y-5">
       <nav
         aria-label="Secciones del panel"
-        className="grid grid-cols-3 gap-1.5 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xs"
+        className="grid grid-cols-2 gap-1.5 rounded-2xl border border-zinc-200 bg-white p-1.5 shadow-xs sm:grid-cols-4"
       >
         {TABS.map((tab) => {
           const Icon = tab.icon;
@@ -58,6 +61,7 @@ export function DashboardTabs({
 
       <div>
         {activeTab === "agenda" && agendaPanel}
+        {activeTab === "team" && teamPanel}
         {activeTab === "services" && servicesPanel}
         {activeTab === "business" && businessPanel}
       </div>

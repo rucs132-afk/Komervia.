@@ -2,12 +2,22 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Clock } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { formatTime12h, getUpcomingDates } from "@/lib/slots";
-import { getBusinessTypeLabel, resolveAccentColor } from "@/lib/business";
+import {
+  findFirstAvailableDateForStaff,
+  formatTime12h,
+  getUpcomingDates,
+  type StaffTimeRange,
+} from "@/lib/slots";
+import {
+  getBusinessInitials,
+  getBusinessTypeLabel,
+  resolveAccentColor,
+} from "@/lib/business";
 import {
   BookingFlow,
   type PublicBusiness,
   type PublicService,
+  type PublicStaffMember,
 } from "./booking-flow";
 
 interface BusinessPageProps {
@@ -21,7 +31,7 @@ async function BusinessBookingContent({ params }: BusinessPageProps) {
   const { data: business } = await supabase
     .from("barbershops")
     .select(
-      "id, name, slug, whatsapp_phone, business_type, description, accent_color, open_time, close_time"
+      "id, name, slug, whatsapp_phone, business_type, description, accent_color, logo_url, open_time, close_time"
     )
     .eq("slug", slug)
     .maybeSingle();
@@ -30,12 +40,38 @@ async function BusinessBookingContent({ params }: BusinessPageProps) {
     notFound();
   }
 
-  const { data: services } = await supabase
-    .from("services")
-    .select("id, name, duration_minutes, price_dop")
-    .eq("barbershop_id", business.id)
-    .eq("active", true)
-    .order("name", { ascending: true });
+  const upcomingDates = getUpcomingDates(14);
+  const firstDate = upcomingDates[0];
+  const lastDate = upcomingDates[upcomingDates.length - 1];
+
+  const [servicesRes, staffRes, appointmentsRes, blockedRes] =
+    await Promise.all([
+      supabase
+        .from("services")
+        .select("id, name, duration_minutes, price_dop")
+        .eq("barbershop_id", business.id)
+        .eq("active", true)
+        .order("name", { ascending: true }),
+      supabase
+        .from("staff_members")
+        .select("id, name, role")
+        .eq("business_id", business.id)
+        .eq("active", true)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("appointments")
+        .select("appointment_date, start_time, end_time, staff_id")
+        .eq("barbershop_id", business.id)
+        .eq("status", "confirmed")
+        .gte("appointment_date", firstDate)
+        .lte("appointment_date", lastDate),
+      supabase
+        .from("blocked_slots")
+        .select("block_date, start_time, end_time, staff_id")
+        .eq("barbershop_id", business.id)
+        .gte("block_date", firstDate)
+        .lte("block_date", lastDate),
+    ]);
 
   const normalizedBusiness: PublicBusiness = {
     id: business.id,
@@ -49,23 +85,78 @@ async function BusinessBookingContent({ params }: BusinessPageProps) {
     close_time: business.close_time ?? "20:00",
   };
 
-  const upcomingDates = getUpcomingDates(14);
+  const services = (servicesRes.data ?? []) as PublicService[];
+  const staffMembers = (staffRes.data ?? []) as PublicStaffMember[];
+  const activeStaffIds = staffMembers.map((s) => s.id);
+
+  const initialAppointmentsByDate: Record<string, StaffTimeRange[]> = {};
+  for (const row of appointmentsRes.data ?? []) {
+    const key = row.appointment_date as string;
+    if (!initialAppointmentsByDate[key]) {
+      initialAppointmentsByDate[key] = [];
+    }
+    initialAppointmentsByDate[key].push({
+      start_time: row.start_time as string,
+      end_time: row.end_time as string,
+      staff_id: (row.staff_id as string | null) ?? null,
+    });
+  }
+
+  const initialBlockedByDate: Record<string, StaffTimeRange[]> = {};
+  for (const row of blockedRes.data ?? []) {
+    const key = row.block_date as string;
+    if (!initialBlockedByDate[key]) {
+      initialBlockedByDate[key] = [];
+    }
+    initialBlockedByDate[key].push({
+      start_time: row.start_time as string,
+      end_time: row.end_time as string,
+      staff_id: (row.staff_id as string | null) ?? null,
+    });
+  }
+
+  const firstService = services[0];
+  const initialDate =
+    (firstService
+      ? findFirstAvailableDateForStaff({
+          dates: upcomingDates,
+          open_time: normalizedBusiness.open_time,
+          close_time: normalizedBusiness.close_time,
+          duration_minutes: firstService.duration_minutes,
+          appointments_by_date: initialAppointmentsByDate,
+          blocked_by_date: initialBlockedByDate,
+          active_staff_ids: activeStaffIds,
+          selected_staff_id:
+            staffMembers.length >= 2 ? "any" : (staffMembers[0]?.id ?? null),
+        })
+      : null) ?? firstDate;
 
   return (
     <div className="mx-auto w-full max-w-md space-y-5">
-      <header className="rounded-2xl border border-zinc-200 bg-white p-6 shadow-xs">
-        <div className="flex items-center justify-between gap-2">
+      <header className="rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-xs">
+        {business.logo_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={business.logo_url}
+            alt={normalizedBusiness.name}
+            className="mx-auto h-20 w-20 rounded-2xl border border-zinc-200 bg-white object-cover shadow-xs"
+          />
+        ) : (
+          <div
+            style={{ backgroundColor: normalizedBusiness.accent_color }}
+            className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl text-2xl font-semibold tracking-tight text-white shadow-xs"
+          >
+            {getBusinessInitials(normalizedBusiness.name)}
+          </div>
+        )}
+
+        <div className="mt-4">
           <span className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-600">
             {getBusinessTypeLabel(normalizedBusiness.business_type)}
           </span>
-          <span
-            style={{ backgroundColor: normalizedBusiness.accent_color }}
-            className="h-2 w-2 rounded-full"
-            aria-hidden="true"
-          />
         </div>
 
-        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-zinc-950">
+        <h1 className="mt-2.5 text-2xl font-semibold tracking-tight text-zinc-950">
           {normalizedBusiness.name}
         </h1>
 
@@ -75,7 +166,7 @@ async function BusinessBookingContent({ params }: BusinessPageProps) {
           </p>
         )}
 
-        <div className="mt-4 flex items-center gap-1.5 border-t border-zinc-100 pt-3.5 text-xs text-zinc-600 tabular-nums">
+        <div className="mt-4 flex items-center justify-center gap-1.5 border-t border-zinc-100 pt-3.5 text-xs text-zinc-600 tabular-nums">
           <Clock className="h-3.5 w-3.5 text-zinc-500" />
           <span>
             Horario: {formatTime12h(normalizedBusiness.open_time)} –{" "}
@@ -86,8 +177,12 @@ async function BusinessBookingContent({ params }: BusinessPageProps) {
 
       <BookingFlow
         business={normalizedBusiness}
-        services={(services ?? []) as PublicService[]}
+        services={services}
+        staffMembers={staffMembers}
         upcomingDates={upcomingDates}
+        initialDate={initialDate}
+        initialAppointmentsByDate={initialAppointmentsByDate}
+        initialBlockedByDate={initialBlockedByDate}
       />
 
       <footer className="pb-6 pt-2 text-center text-xs text-zinc-500">
