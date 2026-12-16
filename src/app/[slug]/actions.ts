@@ -76,12 +76,10 @@ export async function createAppointmentAction(
         .eq("business_id", input.barbershopId)
         .eq("active", true)
         .order("created_at", { ascending: true }),
-      supabase
-        .from("appointments")
-        .select("start_time, end_time, staff_id")
-        .eq("barbershop_id", input.barbershopId)
-        .eq("appointment_date", input.appointmentDate)
-        .eq("status", "confirmed"),
+      supabase.rpc("get_booked_slots", {
+        p_business_id: input.barbershopId,
+        p_date: input.appointmentDate,
+      }),
       supabase
         .from("blocked_slots")
         .select("start_time, end_time, staff_id")
@@ -140,35 +138,39 @@ export async function createAppointmentAction(
     ? (activeStaff.find((s) => s.id === assignedStaffId)?.name ?? null)
     : null;
 
-  const { data: inserted, error: insertError } = await supabase
-    .from("appointments")
-    .insert({
-      barbershop_id: input.barbershopId,
-      service_id: input.serviceId,
-      staff_id: assignedStaffId,
-      client_name: clientName,
-      client_phone: clientPhone,
-      appointment_date: input.appointmentDate,
-      start_time: matchedSlot.start_time,
-      end_time: matchedSlot.end_time,
-      status: "confirmed",
-    })
-    .select(
-      "id, appointment_date, start_time, end_time, client_name, client_phone, status, staff_id"
-    )
-    .single();
+  const appointmentId = crypto.randomUUID();
 
-  if (insertError || !inserted) {
+  const { error: insertError } = await supabase.from("appointments").insert({
+    id: appointmentId,
+    barbershop_id: input.barbershopId,
+    service_id: input.serviceId,
+    staff_id: assignedStaffId,
+    client_name: clientName,
+    client_phone: clientPhone,
+    appointment_date: input.appointmentDate,
+    start_time: matchedSlot.start_time,
+    end_time: matchedSlot.end_time,
+    status: "confirmed",
+  });
+
+  if (insertError) {
     return {
       ok: false,
-      error: insertError?.message ?? "No se pudo guardar la reserva.",
+      error: insertError.message ?? "No se pudo guardar la reserva.",
     };
   }
 
   return {
     ok: true,
     appointment: {
-      ...(inserted as Omit<CreatedAppointmentSummary, "staff_name">),
+      id: appointmentId,
+      appointment_date: input.appointmentDate,
+      start_time: matchedSlot.start_time,
+      end_time: matchedSlot.end_time,
+      client_name: clientName,
+      client_phone: clientPhone,
+      status: "confirmed",
+      staff_id: assignedStaffId,
       staff_name: assignedStaffName,
     },
   };

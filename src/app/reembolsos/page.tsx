@@ -47,10 +47,10 @@ export default function ReembolsosPage() {
                 1. Prueba gratuita de 14 días
               </h2>
               <p>
-                Todo negocio nuevo que se registra en Komervia dispone de 14
-                días calendario gratuitos para evaluar todas las funciones del
-                Plan Profesional (US$12/mes o RD$750/mes) antes de realizar
-                cualquier pago.
+                Todo negocio nuevo que se registra en Komervia (
+                <strong>www.komervia.lat</strong>) dispone de 14 días calendario
+                gratuitos para evaluar todas las funciones del Plan Profesional
+                (US$12/mes o RD$750/mes) antes de realizar cualquier pago.
               </p>
             </section>
 

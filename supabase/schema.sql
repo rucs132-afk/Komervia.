@@ -16,6 +16,10 @@ create table public.barbershops (
   logo_url text,
   open_time time default '09:00',
   close_time time default '20:00',
+  subscription_status text not null default 'trialing' check (subscription_status in ('trialing', 'active', 'past_due', 'canceled')),
+  trial_ends_at timestamptz not null default (now() + interval '14 days'),
+  polar_customer_id text,
+  polar_subscription_id text,
   created_at timestamptz default now()
 );
 

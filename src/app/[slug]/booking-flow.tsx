@@ -177,12 +177,10 @@ export function BookingFlow({
     let cancelled = false;
     const supabase = createClient();
     Promise.all([
-      supabase
-        .from("appointments")
-        .select("start_time, end_time, staff_id")
-        .eq("barbershop_id", business.id)
-        .eq("appointment_date", selectedDate)
-        .eq("status", "confirmed"),
+      supabase.rpc("get_booked_slots", {
+        p_business_id: business.id,
+        p_date: selectedDate,
+      }),
       supabase
         .from("blocked_slots")
         .select("start_time, end_time, staff_id")

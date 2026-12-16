@@ -17,6 +17,28 @@ import { PublicLinkBar } from "./public-link-bar";
 import { ServicesManager, type ServiceItem } from "./services-manager";
 import { SignOutButton } from "./sign-out-button";
 import { StaffManager, type StaffMemberItem } from "./staff-manager";
+import { SubscriptionBanner } from "./subscription-banner";
+
+function computeTrialState(
+  subscriptionStatus: string,
+  trialEndsAt: string | null
+) {
+  const nowMs = new Date().getTime();
+  const trialEndsAtMs = trialEndsAt
+    ? new Date(trialEndsAt).getTime()
+    : nowMs + 14 * 24 * 60 * 60 * 1000;
+  const msRemaining = trialEndsAtMs - nowMs;
+  const trialDaysRemaining = Math.max(
+    0,
+    Math.ceil(msRemaining / (1000 * 60 * 60 * 24))
+  );
+  const isSubscriptionLocked =
+    subscriptionStatus !== "active" &&
+    (subscriptionStatus === "canceled" ||
+      subscriptionStatus === "past_due" ||
+      msRemaining <= 0);
+  return { trialDaysRemaining, isSubscriptionLocked };
+}
 
 async function DashboardContent() {
   const supabase = await createClient();
@@ -32,7 +54,7 @@ async function DashboardContent() {
   const { data: business } = await supabase
     .from("barbershops")
     .select(
-      "id, name, slug, whatsapp_phone, business_type, description, accent_color, logo_url, open_time, close_time"
+      "id, name, slug, whatsapp_phone, business_type, description, accent_color, logo_url, open_time, close_time, subscription_status, trial_ends_at"
     )
     .eq("id", user.id)
     .maybeSingle();
@@ -61,6 +83,14 @@ async function DashboardContent() {
 
   const openTime = business.open_time ?? "09:00";
   const closeTime = business.close_time ?? "20:00";
+  const subscriptionStatus =
+    (business.subscription_status as string | null) ?? "trialing";
+  const { trialDaysRemaining, isSubscriptionLocked } = computeTrialState(
+    subscriptionStatus,
+    (business.trial_ends_at as string | null) ?? null
+  );
+  const polarCheckoutUrl = process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL ?? "";
+
   const {
     date: defaultAgendaDate,
     todayDate,
@@ -153,56 +183,68 @@ async function DashboardContent() {
 
       <PublicLinkBar slug={business.slug} accentColor={accentColor} />
 
-      <DashboardTabs
+      <SubscriptionBanner
+        businessId={business.id}
+        userEmail={user.email ?? ""}
+        subscriptionStatus={subscriptionStatus}
+        trialDaysRemaining={trialDaysRemaining}
+        isLocked={isSubscriptionLocked}
         accentColor={accentColor}
-        agendaPanel={
-          <DailyOperations
-            barbershopId={business.id}
-            barbershopName={business.name}
-            barbershopSlug={business.slug}
-            defaultDialCode={inferredCountry.dialCode}
-            accentColor={accentColor}
-            openTime={openTime}
-            closeTime={closeTime}
-            todayDate={todayDate}
-            initialDate={defaultAgendaDate}
-            defaultIsNextWorkday={isNextWorkday}
-            initialAppointments={appointments}
-            initialBlockedSlots={blockedSlots}
-            serviceNamesById={serviceNamesById}
-            staffMembers={staffMembers}
-          />
-        }
-        teamPanel={
-          <StaffManager
-            businessId={business.id}
-            accentColor={accentColor}
-            initialStaff={staffMembers}
-          />
-        }
-        servicesPanel={
-          <ServicesManager
-            barbershopId={business.id}
-            accentColor={accentColor}
-            initialServices={services}
-          />
-        }
-        businessPanel={
-          <BusinessSettings
-            business={{
-              id: business.id,
-              name: business.name,
-              business_type: businessType,
-              description: business.description,
-              accent_color: accentColor,
-              logo_url: business.logo_url ?? null,
-              whatsapp_phone: business.whatsapp_phone,
-              open_time: openTime,
-              close_time: closeTime,
-            }}
-          />
-        }
+        checkoutBaseUrl={polarCheckoutUrl}
       />
+
+      {!isSubscriptionLocked && (
+        <DashboardTabs
+          accentColor={accentColor}
+          agendaPanel={
+            <DailyOperations
+              barbershopId={business.id}
+              barbershopName={business.name}
+              barbershopSlug={business.slug}
+              defaultDialCode={inferredCountry.dialCode}
+              accentColor={accentColor}
+              openTime={openTime}
+              closeTime={closeTime}
+              todayDate={todayDate}
+              initialDate={defaultAgendaDate}
+              defaultIsNextWorkday={isNextWorkday}
+              initialAppointments={appointments}
+              initialBlockedSlots={blockedSlots}
+              serviceNamesById={serviceNamesById}
+              staffMembers={staffMembers}
+            />
+          }
+          teamPanel={
+            <StaffManager
+              businessId={business.id}
+              accentColor={accentColor}
+              initialStaff={staffMembers}
+            />
+          }
+          servicesPanel={
+            <ServicesManager
+              barbershopId={business.id}
+              accentColor={accentColor}
+              initialServices={services}
+            />
+          }
+          businessPanel={
+            <BusinessSettings
+              business={{
+                id: business.id,
+                name: business.name,
+                business_type: businessType,
+                description: business.description,
+                accent_color: accentColor,
+                logo_url: business.logo_url ?? null,
+                whatsapp_phone: business.whatsapp_phone,
+                open_time: openTime,
+                close_time: closeTime,
+              }}
+            />
+          }
+        />
+      )}
     </div>
   );
 }

@@ -47,13 +47,14 @@ export default function TerminosPage() {
                 1. Aceptación y objeto del servicio
               </h2>
               <p>
-                Komervia es una plataforma de software como servicio (SaaS) que
-                permite a negocios independientes de servicios —como barberías,
-                salones de belleza, estudios de uñas, spas, centros de detailing
-                y entrenadores— publicar su disponibilidad en línea, recibir
-                reservas en bloques de 15 minutos y facilitar la confirmación
-                directa por WhatsApp. Al crear una cuenta o utilizar la
-                plataforma, aceptas estos Términos y Condiciones.
+                Komervia (<strong>www.komervia.lat</strong>) es una plataforma
+                de software como servicio (SaaS) que permite a negocios
+                independientes de servicios —como barberías, salones de belleza,
+                estudios de uñas, spas, centros de detailing y entrenadores—
+                publicar su disponibilidad en línea, recibir reservas en bloques
+                de 15 minutos y facilitar la confirmación directa por WhatsApp.
+                Al crear una cuenta o utilizar la plataforma, aceptas estos
+                Términos y Condiciones.
               </p>
             </section>
 

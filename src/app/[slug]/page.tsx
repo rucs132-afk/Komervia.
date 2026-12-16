@@ -58,13 +58,11 @@ async function BusinessBookingContent({ params }: BusinessPageProps) {
         .eq("business_id", business.id)
         .eq("active", true)
         .order("created_at", { ascending: true }),
-      supabase
-        .from("appointments")
-        .select("appointment_date, start_time, end_time, staff_id")
-        .eq("barbershop_id", business.id)
-        .eq("status", "confirmed")
-        .gte("appointment_date", firstDate)
-        .lte("appointment_date", lastDate),
+      supabase.rpc("get_booked_slots_range", {
+        p_business_id: business.id,
+        p_start_date: firstDate,
+        p_end_date: lastDate,
+      }),
       supabase
         .from("blocked_slots")
         .select("block_date, start_time, end_time, staff_id")

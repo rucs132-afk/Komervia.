@@ -47,10 +47,11 @@ export default function PrivacidadPage() {
                 1. Compromiso de recopilación mínima
               </h2>
               <p>
-                En Komervia recopilamos únicamente los datos estrictamente
-                necesarios para operar las cuentas de los negocios y gestionar
-                las reservas de citas. No vendemos, alquilamos ni compartimos
-                información personal con terceros con fines publicitarios.
+                En Komervia (<strong>www.komervia.lat</strong>) recopilamos
+                únicamente los datos estrictamente necesarios para operar las
+                cuentas de los negocios y gestionar las reservas de citas. No
+                vendemos, alquilamos ni compartimos información personal con
+                terceros con fines publicitarios.
               </p>
             </section>
 
