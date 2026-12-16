@@ -13,6 +13,13 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import {
+  COUNTRIES,
+  cleanPhoneForWhatsApp,
+  combinePhoneWithDialCode,
+  getCountryByCode,
+  inferCountryFromBusiness,
+} from "@/lib/countries";
+import {
   findFirstAvailableDateForStaff,
   formatTime12h,
   getAvailableSlotsForStaff,
@@ -101,6 +108,13 @@ export function BookingFlow({
   initialBlockedByDate,
 }: BookingFlowProps) {
   const accentColor = business.accent_color;
+  const businessCountry = useMemo(
+    () =>
+      inferCountryFromBusiness({
+        whatsapp_phone: business.whatsapp_phone,
+      }),
+    [business.whatsapp_phone]
+  );
   const showStaffSelector = staffMembers.length >= 2;
   const activeStaffIds = useMemo(
     () => staffMembers.map((s) => s.id),
@@ -118,7 +132,12 @@ export function BookingFlow({
   );
   const [selectedStartTime, setSelectedStartTime] = useState<string>("");
   const [clientName, setClientName] = useState("");
+  const [clientCountryCode, setClientCountryCode] = useState<string>(
+    businessCountry.code
+  );
   const [clientPhone, setClientPhone] = useState("");
+
+  const selectedClientCountry = getCountryByCode(clientCountryCode);
 
   const [appointmentsByDate, setAppointmentsByDate] = useState<
     Record<string, StaffTimeRange[]>
@@ -287,6 +306,11 @@ export function BookingFlow({
     setSubmitting(true);
     setSubmitError(null);
 
+    const fullClientPhone = combinePhoneWithDialCode(
+      selectedClientCountry.dialCode,
+      clientPhone
+    );
+
     const result = await createAppointmentAction({
       barbershopId: business.id,
       serviceId: selectedService.id,
@@ -296,7 +320,7 @@ export function BookingFlow({
       appointmentDate: selectedDate,
       startTime: effectiveSelectedStartTime,
       clientName,
-      clientPhone,
+      clientPhone: fullClientPhone,
     });
 
     if (!result.ok) {
@@ -318,7 +342,10 @@ export function BookingFlow({
 
   if (confirmation) {
     const { appointment, service } = confirmation;
-    const cleanWhatsapp = business.whatsapp_phone.replace(/\D/g, "");
+    const cleanWhatsapp = cleanPhoneForWhatsApp(
+      business.whatsapp_phone,
+      businessCountry.dialCode
+    );
     const readableDate = formatFullDateEs(appointment.appointment_date);
     const readableTime = formatTime12h(appointment.start_time);
 
@@ -796,15 +823,29 @@ export function BookingFlow({
             >
               Teléfono / WhatsApp
             </label>
-            <input
-              id="client_phone"
-              type="tel"
-              required
-              value={clientPhone}
-              onChange={(e) => setClientPhone(e.target.value)}
-              placeholder="Ej. 8095550199"
-              className="mt-1.5 block h-12 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-950 tabular-nums placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
-            />
+            <div className="mt-1.5 flex gap-2">
+              <select
+                aria-label="Código de país"
+                value={clientCountryCode}
+                onChange={(e) => setClientCountryCode(e.target.value)}
+                className="h-12 w-[112px] shrink-0 rounded-xl border border-zinc-200 bg-white px-2.5 text-sm text-zinc-950 tabular-nums focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
+              >
+                {COUNTRIES.map((country) => (
+                  <option key={country.code} value={country.code}>
+                    {country.flag} +{country.dialCode}
+                  </option>
+                ))}
+              </select>
+              <input
+                id="client_phone"
+                type="tel"
+                required
+                value={clientPhone}
+                onChange={(e) => setClientPhone(e.target.value)}
+                placeholder="8095550199"
+                className="block h-12 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-950 tabular-nums placeholder:text-zinc-400 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
+              />
+            </div>
           </div>
 
           {submitError && (

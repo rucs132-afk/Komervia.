@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -16,6 +16,18 @@ export const metadata: Metadata = {
   title: "Komervia — Reservas online para negocios de servicios",
   description:
     "Agenda online en bloques de 15 minutos sin choques y confirmación automática por WhatsApp para negocios de servicios.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Komervia",
+  },
+  icons: {
+    apple: "/apple-touch-icon.png",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#18181B",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

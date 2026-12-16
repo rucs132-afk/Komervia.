@@ -4,6 +4,7 @@ import { CalendarCheck2, Clock, Phone } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { formatTime12h, getNextWorkingDate } from "@/lib/slots";
 import { getBusinessTypeLabel, resolveAccentColor } from "@/lib/business";
+import { inferCountryFromBusiness } from "@/lib/countries";
 import { BusinessSettings } from "./business-settings";
 import {
   DailyOperations,
@@ -108,6 +109,9 @@ async function DashboardContent() {
 
   const accentColor = resolveAccentColor(business.accent_color);
   const businessType = business.business_type ?? "barberia";
+  const inferredCountry = inferCountryFromBusiness({
+    whatsapp_phone: business.whatsapp_phone,
+  });
 
   return (
     <div className="mx-auto w-full max-w-2xl space-y-5">
@@ -156,6 +160,7 @@ async function DashboardContent() {
             barbershopId={business.id}
             barbershopName={business.name}
             barbershopSlug={business.slug}
+            defaultDialCode={inferredCountry.dialCode}
             accentColor={accentColor}
             openTime={openTime}
             closeTime={closeTime}

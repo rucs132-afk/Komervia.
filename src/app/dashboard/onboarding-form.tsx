@@ -9,6 +9,14 @@ import {
   BUSINESS_TYPES,
   DEFAULT_ACCENT_COLOR,
 } from "@/lib/business";
+import {
+  COUNTRIES,
+  DEFAULT_COUNTRY,
+  SUPPORTED_CURRENCIES,
+  combinePhoneWithDialCode,
+  getCountryByCode,
+  getCountryTimezones,
+} from "@/lib/countries";
 
 function formatSlug(value: string): string {
   return value
@@ -34,11 +42,26 @@ export function BarbershopOnboardingForm({
   const [businessType, setBusinessType] = useState<string>("barberia");
   const [description, setDescription] = useState("");
   const [accentColor, setAccentColor] = useState<string>(DEFAULT_ACCENT_COLOR);
+  const [countryCode, setCountryCode] = useState<string>(DEFAULT_COUNTRY.code);
+  const [currency, setCurrency] = useState<string>(DEFAULT_COUNTRY.currency);
+  const [timezone, setTimezone] = useState<string>(
+    DEFAULT_COUNTRY.defaultTimezone
+  );
   const [whatsappPhone, setWhatsappPhone] = useState("");
   const [openTime, setOpenTime] = useState("09:00");
   const [closeTime, setCloseTime] = useState("20:00");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedCountry = getCountryByCode(countryCode);
+  const countryTimezones = getCountryTimezones(selectedCountry);
+
+  function handleCountryChange(nextCode: string) {
+    const nextCountry = getCountryByCode(nextCode);
+    setCountryCode(nextCountry.code);
+    setCurrency(nextCountry.currency);
+    setTimezone(nextCountry.defaultTimezone);
+  }
 
   function handleNameChange(value: string) {
     setName(value);
@@ -73,6 +96,11 @@ export function BarbershopOnboardingForm({
       return;
     }
 
+    const fullWhatsapp = combinePhoneWithDialCode(
+      selectedCountry.dialCode,
+      whatsappPhone
+    );
+
     const supabase = createClient();
     const { error: insertError } = await supabase.from("barbershops").insert({
       id: userId,
@@ -81,7 +109,7 @@ export function BarbershopOnboardingForm({
       business_type: businessType,
       description: description.trim() || null,
       accent_color: accentColor,
-      whatsapp_phone: whatsappPhone.trim(),
+      whatsapp_phone: fullWhatsapp,
       open_time: openTime,
       close_time: closeTime,
     });
@@ -218,6 +246,74 @@ export function BarbershopOnboardingForm({
           </div>
         </div>
 
+        {/* Configuración regional por país */}
+        <div className="space-y-3 rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] p-4">
+          <div>
+            <label
+              htmlFor="country"
+              className="block text-sm font-medium text-[#09090B]"
+            >
+              País
+            </label>
+            <select
+              id="country"
+              value={countryCode}
+              onChange={(e) => handleCountryChange(e.target.value)}
+              className="mt-1.5 block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-sm text-[#09090B] focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+            >
+              {COUNTRIES.map((country) => (
+                <option key={country.code} value={country.code}>
+                  {country.flag} {country.name} (+{country.dialCode})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="currency"
+                className="block text-xs font-medium text-[#52525B]"
+              >
+                Moneda
+              </label>
+              <select
+                id="currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="mt-1 block h-11 w-full rounded-xl border border-[#E4E4E7] bg-white px-3 text-xs text-[#09090B] focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+              >
+                {SUPPORTED_CURRENCIES.map((curr) => (
+                  <option key={curr} value={curr}>
+                    {curr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="timezone"
+                className="block text-xs font-medium text-[#52525B]"
+              >
+                Zona horaria
+              </label>
+              <select
+                id="timezone"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                className="mt-1 block h-11 w-full rounded-xl border border-[#E4E4E7] bg-white px-3 text-xs text-[#09090B] focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+              >
+                {countryTimezones.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
         <div>
           <label
             htmlFor="whatsapp_phone"
@@ -225,15 +321,20 @@ export function BarbershopOnboardingForm({
           >
             Teléfono WhatsApp
           </label>
-          <input
-            id="whatsapp_phone"
-            type="tel"
-            required
-            value={whatsappPhone}
-            onChange={(e) => setWhatsappPhone(e.target.value)}
-            placeholder="18095550101"
-            className="mt-1.5 block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-sm text-[#09090B] placeholder:text-zinc-400 focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
-          />
+          <div className="mt-1.5 flex gap-2">
+            <span className="inline-flex h-12 shrink-0 items-center rounded-xl border border-[#E4E4E7] bg-[#FAFAFA] px-3 text-sm font-medium text-[#09090B] tabular-nums">
+              {selectedCountry.flag} +{selectedCountry.dialCode}
+            </span>
+            <input
+              id="whatsapp_phone"
+              type="tel"
+              required
+              value={whatsappPhone}
+              onChange={(e) => setWhatsappPhone(e.target.value)}
+              placeholder="8095550101"
+              className="block h-12 w-full rounded-xl border border-[#E4E4E7] bg-white px-3.5 text-sm text-[#09090B] tabular-nums placeholder:text-zinc-400 focus:border-[#18181B] focus:outline-none focus:ring-1 focus:ring-[#18181B]"
+            />
+          </div>
         </div>
 
         <div className="grid grid-cols-2 gap-3">

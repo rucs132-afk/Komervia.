@@ -1,15 +1,17 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Ban,
   Calendar,
   MessageCircle,
+  RefreshCw,
   Trash2,
   User,
   XCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { cleanPhoneForWhatsApp } from "@/lib/countries";
 import { formatTime12h, minutesToTime, timeToMinutes } from "@/lib/slots";
 import type { StaffMemberItem } from "./staff-manager";
 
@@ -38,6 +40,7 @@ interface DailyOperationsProps {
   barbershopId: string;
   barbershopName: string;
   barbershopSlug: string;
+  defaultDialCode: string;
   accentColor: string;
   openTime: string;
   closeTime: string;
@@ -64,14 +67,6 @@ function buildQuarterHourOptions(openTime: string, closeTime: string): string[] 
   return options;
 }
 
-function normalizeWhatsAppPhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length === 10 && /^(809|829|849)/.test(digits)) {
-    return `1${digits}`;
-  }
-  return digits;
-}
-
 function formatAppointmentDateEs(dateStr: string): string {
   const [y, m, d] = dateStr.split("-").map(Number);
   const dateObj = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
@@ -87,6 +82,7 @@ export function DailyOperations({
   barbershopId,
   barbershopName,
   barbershopSlug,
+  defaultDialCode,
   accentColor,
   openTime,
   closeTime,
@@ -114,6 +110,8 @@ export function DailyOperations({
     error: null,
   });
   const [refreshKey, setRefreshKey] = useState(0);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
+  const requestSeqRef = useRef(0);
 
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -141,57 +139,94 @@ export function DailyOperations({
   const [deletingBlockId, setDeletingBlockId] = useState<string | null>(null);
   const [blockError, setBlockError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (
-      dayData.date === selectedDate &&
-      dayData.refreshKey === refreshKey
-    ) {
-      return;
-    }
+  const fetchAppointments = useCallback(
+    async ({
+      silent = false,
+      targetDate = selectedDate,
+      targetRefreshKey = refreshKey,
+    }: {
+      silent?: boolean;
+      targetDate?: string;
+      targetRefreshKey?: number;
+    } = {}) => {
+      const seq = ++requestSeqRef.current;
 
-    let cancelled = false;
-    const supabase = createClient();
+      const supabase = createClient();
+      const [appointmentsRes, blockedRes] = await Promise.all([
+        supabase
+          .from("appointments")
+          .select(
+            "id, service_id, staff_id, client_name, client_phone, appointment_date, start_time, end_time, status"
+          )
+          .eq("barbershop_id", barbershopId)
+          .eq("appointment_date", targetDate)
+          .order("start_time", { ascending: true }),
+        supabase
+          .from("blocked_slots")
+          .select("id, staff_id, block_date, start_time, end_time, reason")
+          .eq("barbershop_id", barbershopId)
+          .eq("block_date", targetDate)
+          .order("start_time", { ascending: true }),
+      ]);
 
-    Promise.all([
-      supabase
-        .from("appointments")
-        .select(
-          "id, service_id, staff_id, client_name, client_phone, appointment_date, start_time, end_time, status"
-        )
-        .eq("barbershop_id", barbershopId)
-        .eq("appointment_date", selectedDate)
-        .order("start_time", { ascending: true }),
-      supabase
-        .from("blocked_slots")
-        .select("id, staff_id, block_date, start_time, end_time, reason")
-        .eq("barbershop_id", barbershopId)
-        .eq("block_date", selectedDate)
-        .order("start_time", { ascending: true }),
-    ]).then(([appointmentsRes, blockedRes]) => {
-      if (cancelled) return;
+      if (seq !== requestSeqRef.current) {
+        return;
+      }
+
       if (appointmentsRes.error || blockedRes.error) {
-        setDayData({
-          date: selectedDate,
-          refreshKey,
-          appointments: [],
-          blockedSlots: [],
-          error: "No se pudo cargar la agenda de esa fecha.",
-        });
+        if (!silent) {
+          setDayData({
+            date: targetDate,
+            refreshKey: targetRefreshKey,
+            appointments: [],
+            blockedSlots: [],
+            error: "No se pudo cargar la agenda de esa fecha.",
+          });
+        }
       } else {
         setDayData({
-          date: selectedDate,
-          refreshKey,
+          date: targetDate,
+          refreshKey: targetRefreshKey,
           appointments: (appointmentsRes.data ?? []) as DashboardAppointment[],
           blockedSlots: (blockedRes.data ?? []) as DashboardBlockedSlot[],
           error: null,
         });
       }
-    });
+    },
+    [barbershopId, selectedDate, refreshKey]
+  );
+
+  async function handleManualRefresh() {
+    setManualRefreshing(true);
+    await fetchAppointments({ silent: false });
+    setManualRefreshing(false);
+  }
+
+  // Silent background polling every 20s + instant sync on tab focus / visibilitychange
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      void fetchAppointments({ silent: true });
+    }, 20_000);
+
+    function handleVisibilityChange() {
+      if (document.visibilityState === "visible") {
+        void fetchAppointments({ silent: true });
+      }
+    }
+
+    function handleFocus() {
+      void fetchAppointments({ silent: true });
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleFocus);
 
     return () => {
-      cancelled = true;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleFocus);
     };
-  }, [barbershopId, selectedDate, refreshKey, dayData.date, dayData.refreshKey]);
+  }, [fetchAppointments]);
 
   const loadingDay =
     dayData.date !== selectedDate || dayData.refreshKey !== refreshKey;
@@ -202,12 +237,17 @@ export function DailyOperations({
     setBlockDate(nextDate);
     setActionError(null);
     setBlockError(null);
+    void fetchAppointments({
+      silent: false,
+      targetDate: nextDate,
+      targetRefreshKey: refreshKey,
+    });
   }
 
   function buildCancellationWhatsAppUrl(
     appt: DashboardAppointment
   ): string | null {
-    const waPhone = normalizeWhatsAppPhone(appt.client_phone);
+    const waPhone = cleanPhoneForWhatsApp(appt.client_phone, defaultDialCode);
     if (!waPhone) return null;
 
     const formattedDate = formatAppointmentDateEs(appt.appointment_date);
@@ -278,7 +318,13 @@ export function DailyOperations({
     if (blockDate !== selectedDate) {
       setSelectedDate(blockDate);
     }
-    setRefreshKey((k) => k + 1);
+    const nextKey = refreshKey + 1;
+    setRefreshKey(nextKey);
+    void fetchAppointments({
+      silent: true,
+      targetDate: blockDate,
+      targetRefreshKey: nextKey,
+    });
   }
 
   async function handleDeleteBlock(blockId: string) {
@@ -332,11 +378,30 @@ export function DailyOperations({
               <h2 className="text-lg font-semibold text-[#09090B]">
                 Agenda de citas
               </h2>
+              <span
+                title="Sincronización automática cada 20 segundos"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800"
+              >
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                En vivo
+              </span>
               {defaultIsNextWorkday && selectedDate === initialDate && (
                 <span className="inline-flex items-center rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-600">
                   Próxima jornada
                 </span>
               )}
+              <button
+                type="button"
+                onClick={() => void handleManualRefresh()}
+                disabled={manualRefreshing}
+                aria-label="Actualizar agenda"
+                title="Actualizar ahora"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-white text-zinc-600 transition-colors hover:bg-zinc-50 hover:text-zinc-950 disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${manualRefreshing ? "animate-spin" : ""}`}
+                />
+              </button>
             </div>
             <p className="mt-1 text-sm text-[#52525B]">
               Reservas ordenadas por horario para el día seleccionado.
@@ -444,9 +509,15 @@ export function DailyOperations({
                 const assignedStaffName = appt.staff_id
                   ? staffNamesById[appt.staff_id]
                   : null;
-                const waPhone = normalizeWhatsAppPhone(appt.client_phone);
-                const waMessage = `Hola ${appt.client_name}, te escribimos de ${barbershopName} respecto a tu cita de ${serviceName} (${formatTime12h(appt.start_time)}).`;
-                const waUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(waMessage)}`;
+                const waPhone = cleanPhoneForWhatsApp(
+                  appt.client_phone,
+                  defaultDialCode
+                );
+                const staffText = assignedStaffName
+                  ? ` con ${assignedStaffName}`
+                  : "";
+                const reminderMessage = `Hola ${appt.client_name}, te recordamos tu cita hoy en ${barbershopName} a las ${formatTime12h(appt.start_time)}${staffText}. ¡Te esperamos! Si necesitas reprogramar, avísanos con tiempo.`;
+                const reminderWaUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(reminderMessage)}`;
                 const cancelWaUrl = buildCancellationWhatsAppUrl(appt);
 
                 return (
@@ -491,13 +562,13 @@ export function DailyOperations({
                     <div className="mt-3.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
                       {isConfirmed && waPhone && (
                         <a
-                          href={waUrl}
+                          href={reminderWaUrl}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex h-12 items-center justify-center gap-2 rounded-xl border border-[#E4E4E7] bg-white px-4 text-sm font-medium text-[#09090B] transition-colors hover:bg-zinc-50 active:scale-[0.99]"
                         >
                           <MessageCircle className="h-4 w-4 text-emerald-700" />
-                          WhatsApp
+                          Recordar
                         </a>
                       )}
 

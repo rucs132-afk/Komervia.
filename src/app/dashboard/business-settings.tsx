@@ -10,6 +10,15 @@ import {
   getBusinessInitials,
   resolveAccentColor,
 } from "@/lib/business";
+import {
+  COUNTRIES,
+  SUPPORTED_CURRENCIES,
+  combinePhoneWithDialCode,
+  getCountryByCode,
+  getCountryTimezones,
+  inferCountryFromBusiness,
+  splitPhoneNumber,
+} from "@/lib/countries";
 
 const ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const MAX_LOGO_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -43,12 +52,37 @@ export function BusinessSettings({ business }: BusinessSettingsProps) {
   const [removingLogo, setRemovingLogo] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
 
-  const [whatsappPhone, setWhatsappPhone] = useState(business.whatsapp_phone);
+  const initialCountry = inferCountryFromBusiness({
+    whatsapp_phone: business.whatsapp_phone,
+  });
+  const initialSplitPhone = splitPhoneNumber(
+    business.whatsapp_phone,
+    initialCountry
+  );
+
+  const [countryCode, setCountryCode] = useState<string>(initialCountry.code);
+  const [currency, setCurrency] = useState<string>(initialCountry.currency);
+  const [timezone, setTimezone] = useState<string>(
+    initialCountry.defaultTimezone
+  );
+  const [whatsappPhone, setWhatsappPhone] = useState(
+    initialSplitPhone.localNumber
+  );
   const [openTime, setOpenTime] = useState(business.open_time.slice(0, 5));
   const [closeTime, setCloseTime] = useState(business.close_time.slice(0, 5));
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const selectedCountry = getCountryByCode(countryCode);
+  const countryTimezones = getCountryTimezones(selectedCountry);
+
+  function handleCountryChange(nextCode: string) {
+    const nextCountry = getCountryByCode(nextCode);
+    setCountryCode(nextCountry.code);
+    setCurrency(nextCountry.currency);
+    setTimezone(nextCountry.defaultTimezone);
+  }
 
   async function handleLogoChange(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -142,6 +176,11 @@ export function BusinessSettings({ business }: BusinessSettingsProps) {
     setSaved(false);
     setError(null);
 
+    const fullWhatsapp = combinePhoneWithDialCode(
+      selectedCountry.dialCode,
+      whatsappPhone
+    );
+
     const supabase = createClient();
     const { error: updateError } = await supabase
       .from("barbershops")
@@ -150,7 +189,7 @@ export function BusinessSettings({ business }: BusinessSettingsProps) {
         business_type: businessType,
         description: description.trim() || null,
         accent_color: accentColor,
-        whatsapp_phone: whatsappPhone.trim(),
+        whatsapp_phone: fullWhatsapp,
         open_time: openTime,
         close_time: closeTime,
       })
@@ -341,6 +380,74 @@ export function BusinessSettings({ business }: BusinessSettingsProps) {
           </div>
         </div>
 
+        {/* Configuración regional por país */}
+        <div className="space-y-3 rounded-xl border border-zinc-200 bg-zinc-50/70 p-4">
+          <div>
+            <label
+              htmlFor="settings_country"
+              className="block text-xs font-medium text-zinc-600"
+            >
+              País
+            </label>
+            <select
+              id="settings_country"
+              value={countryCode}
+              onChange={(e) => handleCountryChange(e.target.value)}
+              className="mt-1.5 block h-12 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-950 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
+            >
+              {COUNTRIES.map((country) => (
+                <option key={country.code} value={country.code}>
+                  {country.flag} {country.name} (+{country.dialCode})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="settings_currency"
+                className="block text-xs font-medium text-zinc-500"
+              >
+                Moneda
+              </label>
+              <select
+                id="settings_currency"
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="mt-1 block h-11 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-950 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
+              >
+                {SUPPORTED_CURRENCIES.map((curr) => (
+                  <option key={curr} value={curr}>
+                    {curr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="settings_timezone"
+                className="block text-xs font-medium text-zinc-500"
+              >
+                Zona horaria
+              </label>
+              <select
+                id="settings_timezone"
+                value={timezone}
+                onChange={(e) => setTimezone(e.target.value)}
+                className="mt-1 block h-11 w-full rounded-xl border border-zinc-200 bg-white px-3 text-xs text-zinc-950 focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
+              >
+                {countryTimezones.map((tz) => (
+                  <option key={tz} value={tz}>
+                    {tz}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div>
             <label
@@ -349,14 +456,19 @@ export function BusinessSettings({ business }: BusinessSettingsProps) {
             >
               WhatsApp
             </label>
-            <input
-              id="settings_whatsapp"
-              type="tel"
-              required
-              value={whatsappPhone}
-              onChange={(e) => setWhatsappPhone(e.target.value)}
-              className="mt-1.5 block h-12 w-full rounded-xl border border-zinc-200 bg-white px-3.5 text-sm text-zinc-950 tabular-nums focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
-            />
+            <div className="mt-1.5 flex gap-1.5">
+              <span className="inline-flex h-12 shrink-0 items-center rounded-xl border border-zinc-200 bg-zinc-50 px-2.5 text-xs font-medium text-zinc-950 tabular-nums">
+                {selectedCountry.flag} +{selectedCountry.dialCode}
+              </span>
+              <input
+                id="settings_whatsapp"
+                type="tel"
+                required
+                value={whatsappPhone}
+                onChange={(e) => setWhatsappPhone(e.target.value)}
+                className="block h-12 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-950 tabular-nums focus:border-zinc-900 focus:outline-none focus:ring-1 focus:ring-zinc-900"
+              />
+            </div>
           </div>
 
           <div>
