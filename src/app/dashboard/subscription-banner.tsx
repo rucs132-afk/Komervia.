@@ -13,16 +13,17 @@ interface SubscriptionBannerProps {
   checkoutBaseUrl: string;
 }
 
-function buildPolarCheckoutUrl(
+function buildDodoCheckoutUrl(
   baseUrl: string,
   businessId: string,
   userEmail: string
 ): string {
   const separator = baseUrl.includes("?") ? "&" : "?";
   const params = new URLSearchParams();
-  params.set("metadata[business_id]", businessId);
+  params.set("quantity", "1");
+  params.set("metadata_business_id", businessId);
   if (userEmail) {
-    params.set("customer_email", userEmail);
+    params.set("email", userEmail);
   }
   return `${baseUrl}${separator}${params.toString()}`;
 }
@@ -44,7 +45,7 @@ export function SubscriptionBanner({
       setGatewayPendingNotice(true);
       return;
     }
-    window.location.href = buildPolarCheckoutUrl(
+    window.location.href = buildDodoCheckoutUrl(
       trimmed,
       businessId,
       userEmail

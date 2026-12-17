@@ -89,7 +89,7 @@ async function DashboardContent() {
     subscriptionStatus,
     (business.trial_ends_at as string | null) ?? null
   );
-  const polarCheckoutUrl = process.env.NEXT_PUBLIC_POLAR_CHECKOUT_URL ?? "";
+  const dodoCheckoutUrl = process.env.NEXT_PUBLIC_DODO_CHECKOUT_URL ?? "";
 
   const {
     date: defaultAgendaDate,
@@ -190,7 +190,7 @@ async function DashboardContent() {
         trialDaysRemaining={trialDaysRemaining}
         isLocked={isSubscriptionLocked}
         accentColor={accentColor}
-        checkoutBaseUrl={polarCheckoutUrl}
+        checkoutBaseUrl={dodoCheckoutUrl}
       />
 
       {!isSubscriptionLocked && (

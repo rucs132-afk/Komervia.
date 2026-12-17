@@ -99,9 +99,10 @@ export default function PrivacidadPage() {
                 (HTTPS/TLS) y controles de acceso por fila (Row Level Security)
                 para que únicamente cada negocio autenticado pueda administrar
                 su configuración, servicios, bloqueos y citas. Los pagos de
-                suscripción se procesan a través de pasarelas certificadas;
-                Komervia no almacena números completos de tarjetas de crédito ni
-                códigos de seguridad.
+                suscripción, cobros y facturación son procesados directamente
+                por <strong>Dodo Payments</strong> como{" "}
+                <em>Merchant of Record</em>; Komervia no almacena números
+                completos de tarjetas de crédito ni códigos de seguridad.
               </p>
             </section>
 
@@ -133,6 +134,9 @@ export default function PrivacidadPage() {
             </Link>
             <Link href="/reembolsos" className="hover:text-zinc-950">
               Cancelación y Reembolsos
+            </Link>
+            <Link href="/contacto" className="hover:text-zinc-950">
+              Contacto
             </Link>
             <a href="mailto:soporte@komervia.lat" className="hover:text-zinc-950">
               soporte@komervia.lat

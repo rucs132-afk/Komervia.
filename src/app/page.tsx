@@ -426,6 +426,9 @@ export default function HomePage() {
               <Link href="/reembolsos" className="hover:text-zinc-950">
                 Cancelación y Reembolsos
               </Link>
+              <Link href="/contacto" className="hover:text-zinc-950">
+                Contacto
+              </Link>
             </nav>
           </div>
 

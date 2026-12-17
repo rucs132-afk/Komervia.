@@ -107,8 +107,8 @@ export default function ReembolsosPage() {
                 </a>
                 . Incluye el correo electrónico de tu cuenta y el detalle de tu
                 solicitud; responderemos en un plazo máximo de 2 días hábiles y
-                los reembolsos aprobados se acreditarán al método de pago
-                original.
+                los reembolsos aprobados se procesarán y acreditarán al método
+                de pago original a través de <strong>Dodo Payments</strong>.
               </p>
             </section>
           </div>
@@ -122,6 +122,9 @@ export default function ReembolsosPage() {
             </Link>
             <Link href="/privacidad" className="hover:text-zinc-950">
               Privacidad
+            </Link>
+            <Link href="/contacto" className="hover:text-zinc-950">
+              Contacto
             </Link>
             <a href="mailto:soporte@komervia.lat" className="hover:text-zinc-950">
               soporte@komervia.lat

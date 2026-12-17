@@ -84,9 +84,12 @@ export default function TerminosPage() {
                 14 días de prueba puedes evaluar todas las funcionalidades sin
                 cargos. Al finalizar la prueba gratuita, y siempre que no hayas
                 cancelado previamente, comenzará la suscripción mensual
-                recurrente a través de las pasarelas de pago autorizadas. Puedes
-                cancelar en cualquier momento antes de la siguiente fecha de
-                facturación, conforme a nuestra{" "}
+                recurrente. Todos los pagos, facturación e impuestos aplicables
+                son procesados de forma segura por{" "}
+                <strong>Dodo Payments</strong> actuando como nuestro{" "}
+                <em>Merchant of Record</em>. Puedes cancelar en cualquier
+                momento antes de la siguiente fecha de facturación, conforme a
+                nuestra{" "}
                 <Link
                   href="/reembolsos"
                   className="font-medium text-zinc-950 underline underline-offset-2"
@@ -150,6 +153,9 @@ export default function TerminosPage() {
             </Link>
             <Link href="/reembolsos" className="hover:text-zinc-950">
               Cancelación y Reembolsos
+            </Link>
+            <Link href="/contacto" className="hover:text-zinc-950">
+              Contacto
             </Link>
             <a href="mailto:soporte@komervia.lat" className="hover:text-zinc-950">
               soporte@komervia.lat
