@@ -89,7 +89,6 @@ async function DashboardContent() {
     subscriptionStatus,
     (business.trial_ends_at as string | null) ?? null
   );
-  const dodoCheckoutUrl = process.env.NEXT_PUBLIC_DODO_CHECKOUT_URL ?? "";
 
   const {
     date: defaultAgendaDate,
@@ -184,13 +183,10 @@ async function DashboardContent() {
       <PublicLinkBar slug={business.slug} accentColor={accentColor} />
 
       <SubscriptionBanner
-        businessId={business.id}
-        userEmail={user.email ?? ""}
         subscriptionStatus={subscriptionStatus}
         trialDaysRemaining={trialDaysRemaining}
         isLocked={isSubscriptionLocked}
         accentColor={accentColor}
-        checkoutBaseUrl={dodoCheckoutUrl}
       />
 
       {!isSubscriptionLocked && (

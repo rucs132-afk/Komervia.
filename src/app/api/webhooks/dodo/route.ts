@@ -136,7 +136,7 @@ export async function POST(request: Request) {
   if (!webhookId || !webhookTimestamp || !webhookSignature) {
     return NextResponse.json(
       { error: "Missing Standard Webhooks headers." },
-      { status: 400 }
+      { status: 401 }
     );
   }
 
@@ -153,7 +153,7 @@ export async function POST(request: Request) {
   if (!isValid) {
     return NextResponse.json(
       { error: "Invalid webhook signature." },
-      { status: 403 }
+      { status: 401 }
     );
   }
 
@@ -215,7 +215,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, skipped: "no_identifier" });
     }
 
-    const { error } = await query;
+    let { error } = await query;
+
+    // Fallback if optional dodo_customer_id / dodo_subscription_id columns are not migrated yet
+    if (error && error.code === "42703" && businessId) {
+      const fallback = await supabaseAdmin
+        .from("barbershops")
+        .update({ subscription_status: "active" })
+        .eq("id", businessId);
+      error = fallback.error;
+    }
+
     if (error) {
       return NextResponse.json(
         { error: "Failed to activate subscription." },
@@ -228,8 +238,7 @@ export async function POST(request: Request) {
 
   if (
     eventType === "subscription.cancelled" ||
-    eventType === "subscription.expired" ||
-    eventType === "subscription.failed"
+    eventType === "subscription.expired"
   ) {
     let query = supabaseAdmin
       .from("barbershops")
@@ -256,7 +265,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ received: true, status: "canceled" });
   }
 
-  if (eventType === "subscription.on_hold") {
+  if (
+    eventType === "subscription.on_hold" ||
+    eventType === "subscription.failed"
+  ) {
     let query = supabaseAdmin
       .from("barbershops")
       .update({ subscription_status: "past_due" });

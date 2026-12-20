@@ -1,55 +1,55 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Clock, Lock, Mail } from "lucide-react";
+import { ArrowRight, Clock, Loader2, Lock, Mail } from "lucide-react";
 
 interface SubscriptionBannerProps {
-  businessId: string;
-  userEmail: string;
   subscriptionStatus: string;
   trialDaysRemaining: number;
   isLocked: boolean;
   accentColor: string;
-  checkoutBaseUrl: string;
-}
-
-function buildDodoCheckoutUrl(
-  baseUrl: string,
-  businessId: string,
-  userEmail: string
-): string {
-  const separator = baseUrl.includes("?") ? "&" : "?";
-  const params = new URLSearchParams();
-  params.set("quantity", "1");
-  params.set("metadata_business_id", businessId);
-  if (userEmail) {
-    params.set("email", userEmail);
-  }
-  return `${baseUrl}${separator}${params.toString()}`;
 }
 
 export function SubscriptionBanner({
-  businessId,
-  userEmail,
   subscriptionStatus,
   trialDaysRemaining,
   isLocked,
   accentColor,
-  checkoutBaseUrl,
 }: SubscriptionBannerProps) {
-  const [gatewayPendingNotice, setGatewayPendingNotice] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  function handleActivateClick() {
-    const trimmed = checkoutBaseUrl.trim();
-    if (!trimmed) {
-      setGatewayPendingNotice(true);
-      return;
+  async function handleActivateClick() {
+    if (loading) return;
+    setLoading(true);
+    setErrorMessage(null);
+
+    try {
+      const response = await fetch("/api/checkout", {
+        method: "POST",
+      });
+
+      const data = (await response.json().catch(() => null)) as {
+        url?: string;
+        error?: string;
+      } | null;
+
+      if (!response.ok || !data?.url) {
+        setErrorMessage(
+          data?.error ??
+            "No pudimos iniciar el proceso de pago. Intenta nuevamente o escribe a soporte@komervia.lat."
+        );
+        setLoading(false);
+        return;
+      }
+
+      window.location.href = data.url;
+    } catch {
+      setErrorMessage(
+        "Error de conexión al iniciar el checkout. Revisa tu internet e intenta nuevamente."
+      );
+      setLoading(false);
     }
-    window.location.href = buildDodoCheckoutUrl(
-      trimmed,
-      businessId,
-      userEmail
-    );
   }
 
   // Full paywall lock card when trial has expired or subscription is canceled/past_due
@@ -83,23 +83,29 @@ export function SubscriptionBanner({
           <button
             type="button"
             onClick={handleActivateClick}
+            disabled={loading}
             style={{ backgroundColor: accentColor }}
-            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-medium text-white shadow-xs transition-opacity hover:opacity-90 active:scale-[0.99]"
+            className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl px-5 text-sm font-medium text-white shadow-xs transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Activar plan ($12/mes)
-            <ArrowRight className="h-4 w-4" />
+            {loading ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Redirigiendo al pago...
+              </>
+            ) : (
+              <>
+                Activar plan ($12/mes)
+                <ArrowRight className="h-4 w-4" />
+              </>
+            )}
           </button>
 
-          {gatewayPendingNotice && (
-            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900">
-              La pasarela de pagos está en activación. Escríbenos a{" "}
-              <a
-                href="mailto:soporte@komervia.lat"
-                className="font-semibold underline underline-offset-2"
-              >
-                soporte@komervia.lat
-              </a>{" "}
-              y activaremos tu plan de inmediato.
+          {errorMessage && (
+            <p
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-xs leading-relaxed text-red-800"
+            >
+              {errorMessage}
             </p>
           )}
 
@@ -145,24 +151,30 @@ export function SubscriptionBanner({
           <button
             type="button"
             onClick={handleActivateClick}
+            disabled={loading}
             style={{ backgroundColor: accentColor }}
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-medium text-white shadow-xs transition-opacity hover:opacity-90 active:scale-[0.99] sm:text-sm"
+            className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-medium text-white shadow-xs transition-opacity hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
           >
-            Activar plan ($12/mes)
-            <ArrowRight className="h-3.5 w-3.5" />
+            {loading ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                Redirigiendo...
+              </>
+            ) : (
+              <>
+                Activar plan ($12/mes)
+                <ArrowRight className="h-3.5 w-3.5" />
+              </>
+            )}
           </button>
         </div>
 
-        {gatewayPendingNotice && (
-          <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs leading-relaxed text-amber-900">
-            La pasarela de pagos está en activación. Escríbenos a{" "}
-            <a
-              href="mailto:soporte@komervia.lat"
-              className="font-semibold underline underline-offset-2"
-            >
-              soporte@komervia.lat
-            </a>{" "}
-            para activar tu suscripción.
+        {errorMessage && (
+          <p
+            role="alert"
+            className="mt-3 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs leading-relaxed text-red-800"
+          >
+            {errorMessage}
           </p>
         )}
       </section>
