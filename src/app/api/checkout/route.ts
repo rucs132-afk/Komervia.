@@ -40,47 +40,18 @@ export async function POST() {
     );
   }
 
-  let business: {
-    id: string;
-    name: string;
-    subscription_status?: string | null;
-    has_used_trial?: boolean | null;
-  } | null = null;
-
-  const { data: businessWithTrial, error: businessError } = await supabase
+  const { data: business, error: businessError } = await supabase
     .from("barbershops")
-    .select("id, name, subscription_status, has_used_trial")
+    .select("id, name")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (businessError && businessError.code === "42703") {
-    // Fallback if 005_trial_guard.sql has not been applied yet
-    const fallback = await supabase
-      .from("barbershops")
-      .select("id, name, subscription_status")
-      .eq("id", user.id)
-      .maybeSingle();
-    if (fallback.error || !fallback.data) {
-      return NextResponse.json(
-        { error: "No se encontró el negocio asociado a tu cuenta." },
-        { status: 404 }
-      );
-    }
-    business = fallback.data;
-  } else if (businessError || !businessWithTrial) {
+  if (businessError || !business) {
     return NextResponse.json(
       { error: "No se encontró el negocio asociado a tu cuenta." },
       { status: 404 }
     );
-  } else {
-    business = businessWithTrial;
   }
-
-  const hasUsedTrial =
-    Boolean(business.has_used_trial) ||
-    business.subscription_status === "active" ||
-    business.subscription_status === "canceled" ||
-    business.subscription_status === "past_due";
 
   const payload: {
     product_cart: Array<{ product_id: string; quantity: number }>;
@@ -95,8 +66,9 @@ export async function POST() {
         quantity: 1,
       },
     ],
+    // Komervia manages the 14-day free trial in-app; checkout always charges US$12 immediately.
     subscription_data: {
-      trial_period_days: hasUsedTrial ? 0 : 14,
+      trial_period_days: 0,
     },
     return_url: CHECKOUT_RETURN_URL,
     metadata: {
