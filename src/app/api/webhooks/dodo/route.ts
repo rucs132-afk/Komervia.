@@ -196,8 +196,9 @@ export async function POST(request: Request) {
     eventType === "subscription.renewed" ||
     eventType === "payment.succeeded"
   ) {
-    const updatePayload: Record<string, string | null> = {
+    const updatePayload: Record<string, string | boolean | null> = {
       subscription_status: "active",
+      has_used_trial: true,
     };
     if (dodoCustomerId) updatePayload.dodo_customer_id = dodoCustomerId;
     if (dodoSubscriptionId) {
@@ -217,7 +218,7 @@ export async function POST(request: Request) {
 
     let { error } = await query;
 
-    // Fallback if optional dodo_customer_id / dodo_subscription_id columns are not migrated yet
+    // Fallback if optional dodo_* or has_used_trial columns are not migrated yet
     if (error && error.code === "42703" && businessId) {
       const fallback = await supabaseAdmin
         .from("barbershops")
@@ -242,7 +243,7 @@ export async function POST(request: Request) {
   ) {
     let query = supabaseAdmin
       .from("barbershops")
-      .update({ subscription_status: "canceled" });
+      .update({ subscription_status: "canceled", has_used_trial: true });
 
     if (businessId) {
       query = query.eq("id", businessId);
@@ -254,7 +255,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, skipped: "no_identifier" });
     }
 
-    const { error } = await query;
+    let { error } = await query;
+    if (error && error.code === "42703" && businessId) {
+      const fallback = await supabaseAdmin
+        .from("barbershops")
+        .update({ subscription_status: "canceled" })
+        .eq("id", businessId);
+      error = fallback.error;
+    }
+
     if (error) {
       return NextResponse.json(
         { error: "Failed to cancel subscription." },
@@ -271,7 +280,7 @@ export async function POST(request: Request) {
   ) {
     let query = supabaseAdmin
       .from("barbershops")
-      .update({ subscription_status: "past_due" });
+      .update({ subscription_status: "past_due", has_used_trial: true });
 
     if (businessId) {
       query = query.eq("id", businessId);
@@ -283,7 +292,15 @@ export async function POST(request: Request) {
       return NextResponse.json({ received: true, skipped: "no_identifier" });
     }
 
-    const { error } = await query;
+    let { error } = await query;
+    if (error && error.code === "42703" && businessId) {
+      const fallback = await supabaseAdmin
+        .from("barbershops")
+        .update({ subscription_status: "past_due" })
+        .eq("id", businessId);
+      error = fallback.error;
+    }
+
     if (error) {
       return NextResponse.json(
         { error: "Failed to update subscription status." },

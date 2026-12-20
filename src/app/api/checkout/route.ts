@@ -40,21 +40,51 @@ export async function POST() {
     );
   }
 
-  const { data: business, error: businessError } = await supabase
+  let business: {
+    id: string;
+    name: string;
+    subscription_status?: string | null;
+    has_used_trial?: boolean | null;
+  } | null = null;
+
+  const { data: businessWithTrial, error: businessError } = await supabase
     .from("barbershops")
-    .select("id, name")
+    .select("id, name, subscription_status, has_used_trial")
     .eq("id", user.id)
     .maybeSingle();
 
-  if (businessError || !business) {
+  if (businessError && businessError.code === "42703") {
+    // Fallback if 005_trial_guard.sql has not been applied yet
+    const fallback = await supabase
+      .from("barbershops")
+      .select("id, name, subscription_status")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (fallback.error || !fallback.data) {
+      return NextResponse.json(
+        { error: "No se encontró el negocio asociado a tu cuenta." },
+        { status: 404 }
+      );
+    }
+    business = fallback.data;
+  } else if (businessError || !businessWithTrial) {
     return NextResponse.json(
       { error: "No se encontró el negocio asociado a tu cuenta." },
       { status: 404 }
     );
+  } else {
+    business = businessWithTrial;
   }
+
+  const hasUsedTrial =
+    Boolean(business.has_used_trial) ||
+    business.subscription_status === "active" ||
+    business.subscription_status === "canceled" ||
+    business.subscription_status === "past_due";
 
   const payload: {
     product_cart: Array<{ product_id: string; quantity: number }>;
+    subscription_data: { trial_period_days: number };
     return_url: string;
     metadata: { business_id: string; user_id: string };
     customer?: { email: string; name?: string };
@@ -65,6 +95,9 @@ export async function POST() {
         quantity: 1,
       },
     ],
+    subscription_data: {
+      trial_period_days: hasUsedTrial ? 0 : 14,
+    },
     return_url: CHECKOUT_RETURN_URL,
     metadata: {
       business_id: business.id,
