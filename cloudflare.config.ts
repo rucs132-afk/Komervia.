@@ -26,6 +26,7 @@ export default defineConfig({
       NEXT_PUBLIC_SUPABASE_ANON_KEY: bindings.text(
         "sb_publishable_Eg_CV56dhZuzsAsRZbZzqg_NlNr7MQc"
       ),
+      NEXT_PUBLIC_SITE_URL: bindings.text("https://www.komervia.lat"),
     },
   }),
 });

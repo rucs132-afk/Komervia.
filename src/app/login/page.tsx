@@ -42,9 +42,16 @@ export default function LoginPage() {
       return;
     }
 
+    const siteUrl = (
+      process.env.NEXT_PUBLIC_SITE_URL || "https://www.komervia.lat"
+    ).replace(/\/+$/, "");
+
     const { data, error: signUpError } = await supabase.auth.signUp({
       email: email.trim(),
       password,
+      options: {
+        emailRedirectTo: `${siteUrl}/login`,
+      },
     });
 
     if (signUpError) {
