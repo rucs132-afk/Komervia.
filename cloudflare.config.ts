@@ -27,6 +27,10 @@ export default defineConfig({
         "sb_publishable_Eg_CV56dhZuzsAsRZbZzqg_NlNr7MQc"
       ),
       NEXT_PUBLIC_SITE_URL: bindings.text("https://www.komervia.lat"),
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: bindings.text(
+        "BJKJZgIB-gfjUHBL1AYpOFPTyf5MlKXFUFfpv7sG9Y6wfkuU5zlDrLsV0m0vF7hvY7X08OmFQ28xWhr6bYmPTqk"
+      ),
+      VAPID_SUBJECT: bindings.text("mailto:hola@komervia.lat"),
     },
   }),
 });

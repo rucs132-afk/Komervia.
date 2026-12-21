@@ -18,6 +18,7 @@ import {
 import { DashboardTabs } from "./dashboard-tabs";
 import { BarbershopOnboardingForm } from "./onboarding-form";
 import { PublicLinkBar } from "./public-link-bar";
+import { PushNotificationButton } from "./push-notification-button";
 import { ServicesManager, type ServiceItem } from "./services-manager";
 import { SignOutButton } from "./sign-out-button";
 import { StaffManager, type StaffMemberItem } from "./staff-manager";
@@ -166,6 +167,8 @@ async function DashboardContent() {
       </header>
 
       <PublicLinkBar slug={business.slug} accentColor={accentColor} />
+
+      <PushNotificationButton accentColor={accentColor} />
 
       <SubscriptionBanner
         subscriptionStatus={subscriptionStatus}

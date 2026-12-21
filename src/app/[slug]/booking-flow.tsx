@@ -331,6 +331,19 @@ export function BookingFlow({
       return;
     }
 
+    // Fire-and-forget push notification to business owner (never blocks booking)
+    void fetch("/api/push/notify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        business_id: business.id,
+        client_name: result.appointment.client_name,
+        service_name: selectedService.name,
+        appointment_date: result.appointment.appointment_date,
+        start_time: result.appointment.start_time,
+      }),
+    }).catch(() => {});
+
     setConfirmation({
       appointment: result.appointment,
       service: selectedService,
