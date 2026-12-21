@@ -202,11 +202,28 @@ export function DailyOperations({
     setManualRefreshing(false);
   }
 
-  // Silent background polling every 20s + instant sync on tab focus / visibilitychange
+  // Real-time instant updates via Supabase Realtime + 10s silent fallback + focus/visibility sync
   useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel(`agenda-${barbershopId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "appointments",
+          filter: `barbershop_id=eq.${barbershopId}`,
+        },
+        () => {
+          void fetchAppointments({ silent: true });
+        }
+      )
+      .subscribe();
+
     const intervalId = window.setInterval(() => {
       void fetchAppointments({ silent: true });
-    }, 20_000);
+    }, 10_000);
 
     function handleVisibilityChange() {
       if (document.visibilityState === "visible") {
@@ -222,11 +239,12 @@ export function DailyOperations({
     window.addEventListener("focus", handleFocus);
 
     return () => {
+      void supabase.removeChannel(channel);
       window.clearInterval(intervalId);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("focus", handleFocus);
     };
-  }, [fetchAppointments]);
+  }, [barbershopId, fetchAppointments]);
 
   const loadingDay =
     dayData.date !== selectedDate || dayData.refreshKey !== refreshKey;
