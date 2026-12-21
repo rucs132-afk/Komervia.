@@ -5,6 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { formatTime12h, getNextWorkingDate } from "@/lib/slots";
 import { getBusinessTypeLabel, resolveAccentColor } from "@/lib/business";
 import { inferCountryFromBusiness } from "@/lib/countries";
+import {
+  getTrialDaysRemaining,
+  isSubscriptionActiveOrTrialing,
+} from "@/lib/subscription";
 import { BusinessSettings } from "./business-settings";
 import {
   DailyOperations,
@@ -18,27 +22,6 @@ import { ServicesManager, type ServiceItem } from "./services-manager";
 import { SignOutButton } from "./sign-out-button";
 import { StaffManager, type StaffMemberItem } from "./staff-manager";
 import { SubscriptionBanner } from "./subscription-banner";
-
-function computeTrialState(
-  subscriptionStatus: string,
-  trialEndsAt: string | null
-) {
-  const nowMs = new Date().getTime();
-  const trialEndsAtMs = trialEndsAt
-    ? new Date(trialEndsAt).getTime()
-    : nowMs + 14 * 24 * 60 * 60 * 1000;
-  const msRemaining = trialEndsAtMs - nowMs;
-  const trialDaysRemaining = Math.max(
-    0,
-    Math.ceil(msRemaining / (1000 * 60 * 60 * 24))
-  );
-  const isSubscriptionLocked =
-    subscriptionStatus !== "active" &&
-    (subscriptionStatus === "canceled" ||
-      subscriptionStatus === "past_due" ||
-      msRemaining <= 0);
-  return { trialDaysRemaining, isSubscriptionLocked };
-}
 
 async function DashboardContent() {
   const supabase = await createClient();
@@ -85,10 +68,12 @@ async function DashboardContent() {
   const closeTime = business.close_time ?? "20:00";
   const subscriptionStatus =
     (business.subscription_status as string | null) ?? "trialing";
-  const { trialDaysRemaining, isSubscriptionLocked } = computeTrialState(
-    subscriptionStatus,
-    (business.trial_ends_at as string | null) ?? null
-  );
+  const trialEndsAt = (business.trial_ends_at as string | null) ?? null;
+  const trialDaysRemaining = getTrialDaysRemaining(trialEndsAt);
+  const isSubscriptionLocked = !isSubscriptionActiveOrTrialing({
+    subscription_status: subscriptionStatus,
+    trial_ends_at: trialEndsAt,
+  });
 
   const {
     date: defaultAgendaDate,
@@ -189,7 +174,15 @@ async function DashboardContent() {
         accentColor={accentColor}
       />
 
-      {!isSubscriptionLocked && (
+      <fieldset
+        disabled={isSubscriptionLocked}
+        aria-disabled={isSubscriptionLocked}
+        className={
+          isSubscriptionLocked
+            ? "pointer-events-none select-none opacity-60"
+            : undefined
+        }
+      >
         <DashboardTabs
           accentColor={accentColor}
           agendaPanel={
@@ -240,7 +233,7 @@ async function DashboardContent() {
             />
           }
         />
-      )}
+      </fieldset>
     </div>
   );
 }

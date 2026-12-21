@@ -59,12 +59,12 @@ export function SubscriptionBanner({
         ? "Tu suscripción está cancelada"
         : subscriptionStatus === "past_due"
           ? "Pago pendiente de tu suscripción"
-          : "Tu prueba gratuita de 14 días ha finalizado";
+          : "Tu prueba gratis finalizó";
 
     const description =
       subscriptionStatus === "past_due"
-        ? "Actualiza tu suscripción del Plan Profesional para seguir administrando tu agenda. Tus reservas públicas y datos siguen intactos."
-        : "Activa el Plan Profesional (US$12/mes) para seguir gestionando tu agenda, equipo y servicios. Tus datos y reservas públicas existentes permanecen seguros.";
+        ? "Actualiza tu suscripción del Plan Profesional (US$12/mes) para reactivar tus reservas. Tus citas, clientes, servicios y enlace público siguen guardados."
+        : "Tu prueba gratis finalizó. Tus citas, clientes, servicios y enlace público siguen guardados. Activa el Plan Profesional (US$12/mes) para reactivar tus reservas.";
 
     return (
       <section className="rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-xs sm:p-8">

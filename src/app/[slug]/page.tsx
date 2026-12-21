@@ -13,6 +13,7 @@ import {
   getBusinessTypeLabel,
   resolveAccentColor,
 } from "@/lib/business";
+import { isSubscriptionActiveOrTrialing } from "@/lib/subscription";
 import {
   BookingFlow,
   type PublicBusiness,
@@ -31,13 +32,56 @@ async function BusinessBookingContent({ params }: BusinessPageProps) {
   const { data: business } = await supabase
     .from("barbershops")
     .select(
-      "id, name, slug, whatsapp_phone, business_type, description, accent_color, logo_url, open_time, close_time"
+      "id, name, slug, whatsapp_phone, business_type, description, accent_color, logo_url, open_time, close_time, subscription_status, trial_ends_at"
     )
     .eq("slug", slug)
     .maybeSingle();
 
   if (!business) {
     notFound();
+  }
+
+  const isBookingEnabled = isSubscriptionActiveOrTrialing({
+    subscription_status: (business.subscription_status as string | null) ?? null,
+    trial_ends_at: (business.trial_ends_at as string | null) ?? null,
+  });
+
+  if (!isBookingEnabled) {
+    const accentColor = resolveAccentColor(business.accent_color);
+    const businessType = business.business_type ?? "barberia";
+    const initials = getBusinessInitials(business.name);
+
+    return (
+      <div className="mx-auto w-full max-w-md space-y-5">
+        <header className="rounded-2xl border border-zinc-200 bg-white p-6 text-center shadow-xs">
+          {business.logo_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={business.logo_url}
+              alt={business.name}
+              className="mx-auto h-20 w-20 rounded-2xl border border-zinc-200 object-cover shadow-xs"
+            />
+          ) : (
+            <div
+              style={{ backgroundColor: accentColor }}
+              className="mx-auto flex h-20 w-20 items-center justify-center rounded-2xl text-xl font-semibold text-white shadow-xs"
+            >
+              {initials}
+            </div>
+          )}
+
+          <span className="mt-4 inline-block rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-600">
+            {getBusinessTypeLabel(businessType)}
+          </span>
+          <h1 className="mt-2 text-2xl font-semibold tracking-tight text-zinc-950">
+            {business.name}
+          </h1>
+          <p className="mt-4 rounded-xl border border-zinc-200 bg-zinc-50 px-4 py-4 text-sm leading-relaxed text-zinc-600">
+            Esta barbería no está recibiendo reservas en línea en este momento.
+          </p>
+        </header>
+      </div>
+    );
   }
 
   const upcomingDates = getUpcomingDates(14);
