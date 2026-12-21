@@ -52,6 +52,7 @@ export function BarbershopOnboardingForm({
   const [closeTime, setCloseTime] = useState("20:00");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [suggestedSlugs, setSuggestedSlugs] = useState<string[]>([]);
 
   const selectedCountry = getCountryByCode(countryCode);
   const countryTimezones = getCountryTimezones(selectedCountry);
@@ -72,6 +73,7 @@ export function BarbershopOnboardingForm({
 
   function handleSlugChange(value: string) {
     setSlugEdited(true);
+    setSuggestedSlugs([]);
     setSlug(
       value
         .normalize("NFD")
@@ -86,6 +88,7 @@ export function BarbershopOnboardingForm({
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setSuggestedSlugs([]);
 
     const cleanSlug = formatSlug(slug);
     if (!cleanSlug) {
@@ -116,7 +119,39 @@ export function BarbershopOnboardingForm({
 
     if (insertError) {
       if (insertError.code === "23505") {
-        setError("Ese slug ya está en uso. Prueba con otro.");
+        const countrySuffix = selectedCountry.code.toLowerCase();
+        const candidates = Array.from(
+          new Set([
+            `${cleanSlug}-2`,
+            `${cleanSlug}-${countrySuffix}`,
+            `${cleanSlug}-3`,
+            `${cleanSlug}-pro`,
+            `${cleanSlug}-oficial`,
+            `${cleanSlug}-4`,
+            `${cleanSlug}-5`,
+            `${cleanSlug}-24`,
+            `${cleanSlug}-vip`,
+          ])
+        );
+
+        const { data: existingRows } = await supabase
+          .from("barbershops")
+          .select("slug")
+          .in("slug", candidates);
+
+        const taken = new Set(
+          (existingRows ?? []).map((row) => row.slug as string)
+        );
+        const available = candidates
+          .filter((candidate) => !taken.has(candidate))
+          .slice(0, 3);
+
+        setSuggestedSlugs(available);
+        setError(
+          available.length > 0
+            ? "Ese enlace ya está en uso. Elige una de estas opciones disponibles:"
+            : "Ese enlace ya está en uso. Prueba con otro."
+        );
       } else {
         setError(insertError.message);
       }
@@ -374,9 +409,28 @@ export function BarbershopOnboardingForm({
         </div>
 
         {error && (
-          <p className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
-            {error}
-          </p>
+          <div className="space-y-2.5 rounded-xl border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-700">
+            <p>{error}</p>
+            {suggestedSlugs.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {suggestedSlugs.map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => {
+                      setSlugEdited(true);
+                      setSlug(option);
+                      setError(null);
+                      setSuggestedSlugs([]);
+                    }}
+                    className="inline-flex h-10 items-center rounded-lg border border-zinc-200 bg-white px-3 font-mono text-xs font-medium text-[#09090B] shadow-xs transition-colors hover:border-[#18181B] hover:bg-zinc-50"
+                  >
+                    komervia.lat/{option}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
 
         <button
