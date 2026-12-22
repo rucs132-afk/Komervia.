@@ -13,15 +13,41 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://www.komervia.lat"),
   title: "Komervia — Reservas online para negocios de servicios",
   description:
     "Agenda online en bloques de 15 minutos sin choques y confirmación automática por WhatsApp para negocios de servicios.",
+  openGraph: {
+    title: "Komervia — Reservas online para negocios de servicios",
+    description:
+      "Agenda online en bloques de 15 minutos sin choques y confirmación automática por WhatsApp para negocios de servicios.",
+    url: "https://www.komervia.lat",
+    siteName: "Komervia",
+    images: [
+      {
+        url: "/icon-512.png",
+        width: 512,
+        height: 512,
+        alt: "Komervia",
+      },
+    ],
+    locale: "es_DO",
+    type: "website",
+  },
+  twitter: {
+    card: "summary",
+    title: "Komervia — Reservas online para negocios de servicios",
+    description:
+      "Agenda online en bloques de 15 minutos sin choques y confirmación automática por WhatsApp.",
+    images: ["/icon-512.png"],
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
     title: "Komervia",
   },
   icons: {
+    icon: "/icon-192.png",
     apple: "/apple-touch-icon.png",
   },
 };
