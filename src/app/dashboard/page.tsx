@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
-import { CalendarCheck2, Clock, Phone } from "lucide-react";
+import { Clock, Phone } from "lucide-react";
+import { KomerviaLogo } from "@/components/KomerviaLogo";
 import { createClient } from "@/lib/supabase/server";
 import { formatTime12h, getNextWorkingDate } from "@/lib/slots";
 import { getBusinessTypeLabel, resolveAccentColor } from "@/lib/business";
@@ -48,11 +49,8 @@ async function DashboardContent() {
       <div className="mx-auto w-full max-w-2xl space-y-6">
         <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-200 bg-white p-5 shadow-xs sm:p-6">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
-              <CalendarCheck2 className="h-3.5 w-3.5 text-zinc-950" />
-              Komervia
-            </p>
-            <h1 className="mt-1 text-xl font-semibold tracking-tight text-zinc-950">
+            <KomerviaLogo size="sm" />
+            <h1 className="mt-2 text-xl font-semibold tracking-tight text-zinc-950">
               Configuración inicial
             </h1>
             <p className="text-sm text-zinc-600">{user.email}</p>
@@ -134,10 +132,7 @@ async function DashboardContent() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-zinc-600">
-                <CalendarCheck2 className="h-3.5 w-3.5 text-zinc-950" />
-                Komervia
-              </span>
+              <KomerviaLogo size="sm" />
               <span className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-xs font-medium text-zinc-600">
                 {getBusinessTypeLabel(businessType)}
               </span>
