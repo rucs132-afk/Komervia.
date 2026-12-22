@@ -54,7 +54,7 @@ const FAQS = [
   {
     question: "¿Cómo funciona la prueba gratuita de 14 días?",
     answer:
-      "Al crear tu cuenta obtienes acceso completo a todas las funciones del Plan Profesional durante 14 días sin costo. Si decides continuar, la suscripción mensual es de US$12/mes (o RD$750/mes). Si cancelas antes de terminar los 14 días, no se realiza ningún cobro.",
+      "Al crear tu cuenta obtienes acceso completo a todas las funciones del Plan Profesional durante 14 días sin costo. Si decides continuar, la suscripción mensual es de US$12/mes. Si cancelas antes de terminar los 14 días, no se realiza ningún cobro.",
   },
   {
     question: "¿Puedo cancelar en cualquier momento?",
@@ -333,9 +333,6 @@ export default function HomePage() {
                     </span>
                     <span className="text-sm text-zinc-500">/ mes</span>
                   </div>
-                  <p className="mt-1 text-sm text-zinc-500 tabular-nums">
-                    o RD$750 / mes
-                  </p>
                 </div>
 
                 <ul className="mt-6 space-y-3 text-sm text-zinc-700">
